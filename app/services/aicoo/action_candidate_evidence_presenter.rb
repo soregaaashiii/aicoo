@@ -57,7 +57,10 @@ module Aicoo
       "published_landing_pages" => "公開LP数",
       "cta_clicks" => "CTAクリック数",
       "article_activity" => "記事作成・更新数",
-      "shop_activity" => "店舗追加・更新数"
+      "shop_activity" => "店舗追加・更新数",
+      "expected_value_yen" => "期待値",
+      "expected_profit_yen" => "期待利益",
+      "demand_without_supply" => "未供給需要"
     }.freeze
     PERCENTAGE_METRICS = %w[ctr engagement_rate bounce_rate conversion_rate scroll_rate].freeze
 
@@ -212,6 +215,7 @@ module Aicoo
     end
 
     def current_state_label
+      return reason if measurement_metric_name.to_s == "expected_value_yen"
       return "#{metric_name_label}: #{current_label}" if raw_current_value.present?
 
       primary_evidence_item["summary"].presence || reason
@@ -245,7 +249,8 @@ module Aicoo
 
     def expected_outcome_label
       parts = []
-      parts << expected_effect_label unless expected_effect_label == "未算出"
+      effect = expected_effect_label
+      parts << effect unless effect == "未算出" || effect.match?(/\A期待利益\s*[+＋]?\d[\d,]*円\z/)
       if action_candidate.expected_profit_yen.to_i.positive? || action_candidate.success_probability.to_d.positive?
         parts << "期待利益 #{ActiveSupport::NumberHelper.number_to_currency(action_candidate.expected_profit_yen, unit: '¥', precision: 0)}・成功確率 #{(action_candidate.success_probability.to_d * 100).round}%"
       end
@@ -254,7 +259,9 @@ module Aicoo
 
     def verification_label
       candidate_explanation["verification"].presence || begin
-        if measurement_metric_name.present?
+        if measurement_metric_name.to_s == "expected_value_yen"
+          "ActionResultの完了件数と実績を確認"
+        elsif measurement_metric_name.present?
           "#{measurement_source_label}の#{metric_name_label}を実行前後で比較"
         else
           "#{source_label}の保存済み指標とActionResultで結果を確認"
@@ -385,7 +392,7 @@ module Aicoo
         line.match?(/\A(?:metric_rule|business_analyzer|opportunity|action_planner):/)
       end
       selected = lines.find { |line| line.start_with?("なぜ:", "理由:") } || lines.first
-      selected.to_s.sub(/\A(?:なぜ|理由):\s*/, "")
+      selected.to_s.sub(/\A(?:なぜ|理由|suelog_db):\s*/, "")
     end
 
     def inferred_metric_name
@@ -415,7 +422,8 @@ module Aicoo
       numeric = BigDecimal(value.to_s)
       return "#{(numeric * 100).round(1)}%" if PERCENTAGE_METRICS.include?(measurement_metric_name.to_s)
       return "#{numeric.round(1)}秒" if measurement_metric_name.to_s == "average_engagement_time_seconds"
-      return "#{numeric.round}円" if measurement_metric_name.to_s == "revenue_30d"
+      return ActiveSupport::NumberHelper.number_to_currency(numeric, unit: "¥", precision: 0) if measurement_metric_name.to_s.in?(%w[revenue_30d expected_value_yen expected_profit_yen])
+      return "#{numeric.round}件" if measurement_metric_name.to_s == "demand_without_supply"
 
       numeric.frac.zero? ? numeric.to_i.to_s : numeric.round(2).to_s
     rescue ArgumentError

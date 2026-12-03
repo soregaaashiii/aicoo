@@ -77,5 +77,31 @@ module Aicoo
       assert_equal "改善幅は実行後の計測で確定", presenter.improvement_transition_label
       assert_equal "効果は実行後の実績で確認", presenter.expected_outcome_label
     end
+
+    test "translates saved opportunity metrics and keeps expected value evidence actionable" do
+      demand_candidate = ActionCandidate.new(
+        title: "比較記事を作成する",
+        metadata: {
+          "source_metric" => "demand_without_supply",
+          "evidence" => { "source" => [ "gsc" ], "current_value" => 18, "benchmark_value" => 1 }
+        }
+      )
+      value_candidate = ActionCandidate.new(
+        title: "店舗情報を確認する",
+        evaluation_reason: "suelog_db: 未確認・古い喫煙情報を検出しました。",
+        metadata: {
+          "source_metric" => "expected_value_yen",
+          "evidence" => { "source" => [ "suelog_db" ], "current_value" => 15_900 }
+        }
+      )
+
+      demand_presenter = ActionCandidateEvidencePresenter.new(demand_candidate)
+      value_presenter = ActionCandidateEvidencePresenter.new(value_candidate)
+
+      assert_equal "未供給需要: 18件", demand_presenter.current_state_label
+      assert_equal "未供給需要: 18件 → 1件", demand_presenter.improvement_transition_label
+      assert_equal "未確認・古い喫煙情報を検出しました。", value_presenter.current_state_label
+      assert_equal "ActionResultの完了件数と実績を確認", value_presenter.verification_label
+    end
   end
 end
