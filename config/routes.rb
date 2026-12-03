@@ -10,6 +10,8 @@ Rails.application.routes.draw do
 
   get "robots.txt", to: "robots#show", as: :robots
   get "sitemap.xml", to: "public_sitemaps#show", as: :sitemap, defaults: { format: :xml }
+  get "privacy", to: "public_legal_pages#privacy", as: :privacy
+  get "terms", to: "public_legal_pages#terms", as: :terms
   namespace :api do
     namespace :aicoo do
       post "activity_logs", to: "activity_logs#create"

@@ -52,7 +52,7 @@ class ApplicationController < ActionController::Base
     request.path == "/" ||
       request.path == "/lp" ||
       request.path.start_with?("/lp/", "/aicoo_lab/lp/", "/assets/") ||
-      request.path.in?([ "/login", "/robots.txt", "/sitemap.xml" ]) ||
+      request.path.in?([ "/login", "/privacy", "/terms", "/robots.txt", "/sitemap.xml" ]) ||
       request.path == "/up" ||
       request.path == "/favicon.ico"
   end

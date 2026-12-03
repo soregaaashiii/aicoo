@@ -116,6 +116,20 @@ class AicooManagementAccessTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "legal pages stay public when management protection is enabled" do
+    with_basic_auth_env do
+      get privacy_url
+      assert_response :success
+      assert_select "h1", text: "プライバシーポリシー"
+      assert_nil response.headers["X-Robots-Tag"]
+
+      get terms_url
+      assert_response :success
+      assert_select "h1", text: "利用規約"
+      assert_nil response.headers["X-Robots-Tag"]
+    end
+  end
+
   test "published landing page interactions stay public when management protection is enabled" do
     landing_page = create_published_landing_page
 
