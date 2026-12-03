@@ -427,6 +427,35 @@ class BusinessesControllerTest < ActionDispatch::IntegrationTest
     assert_includes response.body, "このBusinessの送信待ちTask"
   end
 
+  test "show explains what to improve and how the result will be verified" do
+    ActionCandidate.create!(
+      business: @business,
+      title: "検索結果のCTRを改善する",
+      status: "approved",
+      action_type: "seo_improvement",
+      immediate_value_yen: 12_000,
+      success_probability: 0.8,
+      expected_hours: 1,
+      evaluation_reason: "CTRが低いためSEOタイトル改善を推奨",
+      metadata: {
+        "candidate_explanation" => {
+          "problem" => "CTRが1.2%で低い状態です。",
+          "steps" => [ "対象クエリを特定する", "titleとmeta descriptionを変更する" ],
+          "measurement" => { "source" => "gsc", "metric" => "ctr", "current" => 0.012, "target" => 0.03 },
+          "expected_outcome" => "検索結果からのクリックを増やす"
+        }
+      }
+    )
+
+    get business_url(@business)
+
+    assert_response :success
+    assert_includes response.body, "具体的な進め方"
+    assert_includes response.body, "対象クエリを特定する"
+    assert_includes response.body, "CTR: 1.2% → 3.0%"
+    assert_includes response.body, "GSCのCTRを実行前後で比較"
+  end
+
   test "show does not create pipeline or auto link defaults" do
     linker = ->(*) { raise "BusinessGoogleDefaultLinker must not run from businesses#show" }
     cost_defaults = ->(*) { flunk("DataSourceCostProfile defaults must not persist from businesses#show") }

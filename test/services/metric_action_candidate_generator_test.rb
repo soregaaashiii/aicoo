@@ -47,6 +47,36 @@ class MetricActionCandidateGeneratorTest < ActiveSupport::TestCase
     assert_equal 80, metadata.dig("execution_units", 0, "target_amount")
   end
 
+  test "fallback candidate metadata records a concrete explanation without changing its values" do
+    spec = MetricActionCandidateGenerator::CandidateSpec.new(
+      key: "engagement_time_improvement",
+      title: "吸えログの滞在時間を改善する",
+      description: "平均滞在時間が短い。",
+      action_type: "seo_improvement",
+      immediate_value_yen: 22_000,
+      success_probability: 0.37,
+      strategic_value_score: 45,
+      risk_reduction_score: 25,
+      expected_hours: 1.5,
+      evaluation_reason: "直近7日の平均滞在時間が42秒です。",
+      execution_prompt: "対象ページを確認してください。冒頭文と見出しを改善してください。"
+    )
+    create_metric_series(default_engagement_time: 42, recent_engagement_time: 42)
+    generator = MetricActionCandidateGenerator.new(business: @business, today: @today)
+    metadata = generator.send(:candidate_metadata, spec)
+    explanation = metadata.fetch("candidate_explanation")
+
+    assert_equal "直近7日の平均滞在時間が42秒です。", explanation.fetch("problem")
+    assert_equal [ "対象ページを確認してください。", "冒頭文と見出しを改善してください。" ], explanation.fetch("steps")
+    assert_equal "ga4", explanation.dig("measurement", "source")
+    assert_equal "average_engagement_time_seconds", explanation.dig("measurement", "metric")
+    assert_equal 42, explanation.dig("measurement", "current")
+    assert_equal 90, explanation.dig("measurement", "target")
+    assert_equal "平均滞在時間を90秒以上へ近づける", explanation.fetch("expected_outcome")
+    assert_equal 22_000, spec.immediate_value_yen
+    assert_equal 0.37, spec.success_probability
+  end
+
   test "generic opportunity analyzer creates concrete low ctr opportunity" do
     create_metric_series(default_impressions: 10, recent_impressions: 1_000, default_clicks: 0, recent_clicks: 5)
 

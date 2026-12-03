@@ -1795,26 +1795,42 @@
     <%= link_to "今日の事業改善", owner_focus_path, class: "button secondary" %>
   </div>
 
-  <div class="aicoo-grid aicoo-grid-2">
+  <div class="aicoo-grid action-candidate-sections">
     <div class="aicoo-card aicoo-card-compact">
       <h3>改善候補</h3>
       <div class="table-wrap">
-        <table>
+        <table class="action-candidate-table">
           <thead>
             <tr>
-              <th>改善</th>
+              <th>改善内容</th>
+              <th>具体的な進め方</th>
+              <th>改善後・確認方法</th>
               <th>期待利益</th>
-              <th>理由</th>
               <th>操作</th>
             </tr>
           </thead>
           <tbody>
             <% @ai_improvement_action_candidates.each do |candidate| %>
+              <% presenter = @action_candidate_evidence_presenters.fetch(candidate) %>
               <tr>
-                <td><%= link_to candidate.title, candidate %></td>
-                <td class="number"><%= number_to_currency(candidate.expected_profit_yen, unit: "¥", precision: 0) %></td>
-                <td class="wide-text"><%= truncate(candidate.evaluation_reason.presence || candidate.description, length: 90) %></td>
-                <td class="actions compact-actions">
+                <td class="wide-text" data-label="改善内容">
+                  <strong><%= link_to candidate.title, candidate %></strong><br>
+                  <small class="muted">現状: <%= presenter.current_state_label %></small>
+                </td>
+                <td class="wide-text" data-label="具体的な進め方">
+                  <ol class="compact-list">
+                    <% presenter.improvement_steps.each do |step| %>
+                      <li><%= step %></li>
+                    <% end %>
+                  </ol>
+                </td>
+                <td class="wide-text" data-label="改善後・確認方法">
+                  <strong><%= presenter.improvement_transition_label %></strong><br>
+                  <small><%= presenter.expected_outcome_label %></small><br>
+                  <small class="muted">確認: <%= presenter.verification_label %></small>
+                </td>
+                <td class="number" data-label="期待利益"><%= number_to_currency(candidate.expected_profit_yen, unit: "¥", precision: 0) %></td>
+                <td class="actions compact-actions" data-label="操作">
                   <%= button_to "Codex用プロンプト作成",
                                 generate_codex_prompt_draft_action_candidate_path(candidate),
                                 method: :post,
@@ -1823,7 +1839,7 @@
               </tr>
             <% end %>
             <% if @ai_improvement_action_candidates.empty? %>
-              <tr><td colspan="4">AI改善提案はまだありません。</td></tr>
+              <tr><td colspan="5" data-label="">AI改善提案はまだありません。</td></tr>
             <% end %>
           </tbody>
         </table>
@@ -1906,10 +1922,12 @@
   </div>
 
   <div class="table-wrap">
-    <table>
+    <table class="action-candidate-table">
       <thead>
         <tr>
           <th>行動タイトル</th>
+          <th>具体策</th>
+          <th>改善後・確認方法</th>
           <th>期待利益</th>
           <th>期待時給</th>
           <th>最終スコア</th>
@@ -1918,12 +1936,21 @@
       </thead>
       <tbody>
         <% @action_candidates.each do |action_candidate| %>
+          <% presenter = @action_candidate_evidence_presenters.fetch(action_candidate) %>
           <tr>
-            <td><%= link_to action_candidate.title, action_candidate %></td>
-            <td class="number"><%= number_to_currency(action_candidate.expected_profit_yen, unit: "¥", precision: 0) %></td>
-            <td class="number"><%= action_candidate.expected_hourly_value_yen.present? ? number_to_currency(action_candidate.expected_hourly_value_yen, unit: "¥", precision: 0) : "-" %></td>
-            <td class="number"><%= number_with_precision(action_candidate.final_score, precision: 1) %></td>
-            <td><span class="pill"><%= action_candidate.status %></span></td>
+            <td class="wide-text" data-label="行動タイトル">
+              <strong><%= link_to action_candidate.title, action_candidate %></strong><br>
+              <small class="muted">現状: <%= presenter.current_state_label %></small>
+            </td>
+            <td class="wide-text" data-label="具体策"><%= presenter.improvement_steps.join(" / ") %></td>
+            <td class="wide-text" data-label="改善後・確認方法">
+              <%= presenter.improvement_transition_label %><br>
+              <small class="muted"><%= presenter.verification_label %></small>
+            </td>
+            <td class="number" data-label="期待利益"><%= number_to_currency(action_candidate.expected_profit_yen, unit: "¥", precision: 0) %></td>
+            <td class="number" data-label="期待時給"><%= action_candidate.expected_hourly_value_yen.present? ? number_to_currency(action_candidate.expected_hourly_value_yen, unit: "¥", precision: 0) : "-" %></td>
+            <td class="number" data-label="最終スコア"><%= number_with_precision(action_candidate.final_score, precision: 1) %></td>
+            <td data-label="状態"><span class="pill"><%= action_candidate.status %></span></td>
           </tr>
         <% end %>
       </tbody>

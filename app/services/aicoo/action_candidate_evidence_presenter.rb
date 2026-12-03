@@ -33,6 +33,33 @@ module Aicoo
       "data_operation" => "データ作業",
       "lovable_revision" => "Lovable修正"
     }.freeze
+    METRIC_LABELS = {
+      "impressions" => "表示回数",
+      "clicks" => "検索クリック数",
+      "ctr" => "CTR",
+      "sessions" => "セッション数",
+      "pageviews" => "PV",
+      "views_per_session" => "1セッションあたりPV",
+      "average_engagement_time_seconds" => "平均滞在時間",
+      "engagement_rate" => "エンゲージメント率",
+      "bounce_rate" => "直帰率",
+      "conversion_rate" => "CV率",
+      "conversions" => "CV数",
+      "phone_clicks" => "電話クリック数",
+      "map_clicks" => "地図クリック数",
+      "affiliate_clicks" => "外部送客クリック数",
+      "scroll_rate" => "スクロール率",
+      "scroll_events" => "スクロール数",
+      "competition_score" => "SERP競合スコア",
+      "proxy_score" => "代理指標",
+      "revenue_30d" => "直近30日売上",
+      "google_connection" => "Google計測接続",
+      "published_landing_pages" => "公開LP数",
+      "cta_clicks" => "CTAクリック数",
+      "article_activity" => "記事作成・更新数",
+      "shop_activity" => "店舗追加・更新数"
+    }.freeze
+    PERCENTAGE_METRICS = %w[ctr engagement_rate bounce_rate conversion_rate scroll_rate].freeze
 
     def initialize(action_candidate)
       @action_candidate = action_candidate
@@ -126,11 +153,11 @@ module Aicoo
     end
 
     def current_label
-      metric_label(evidence["current_value"].presence || evidence["metric_before"])
+      metric_value_label(raw_current_value)
     end
 
     def benchmark_label
-      metric_label(evidence["benchmark_value"])
+      metric_value_label(raw_target_value)
     end
 
     def amount_label
@@ -142,13 +169,22 @@ module Aicoo
     def expected_effect_label
       return shop_quality_verification_plan.expected_effect if shop_quality_verification_plan
 
-      evidence["expected_effect"].presence || action_candidate.evaluation_reason.to_s.lines.grep(/期待効果/).first.to_s.sub("期待効果:", "").strip.presence || "未算出"
+      candidate_explanation["expected_outcome"].presence ||
+        evidence["expected_effect"].presence ||
+        metadata["expected_effect"].presence ||
+        action_candidate.evaluation_reason.to_s.lines.grep(/期待効果/).first.to_s.sub("期待効果:", "").strip.presence ||
+        "未算出"
     end
 
     def reason
       return shop_quality_verification_plan.reason if shop_quality_verification_plan
 
-      action_plan["goal"].presence || evidence["reason"].presence || "根拠データに基づいて生成された作業です。"
+      action_plan["goal"].presence ||
+        candidate_explanation["problem"].presence ||
+        evidence["reason"].presence ||
+        human_evaluation_reason.presence ||
+        action_candidate.description.presence ||
+        "根拠データに基づいて生成された作業です。"
     end
 
     def action_plan
@@ -173,6 +209,57 @@ module Aicoo
 
     def execution_steps
       Array(action_plan["execution_steps"]).compact_blank
+    end
+
+    def current_state_label
+      return "#{metric_name_label}: #{current_label}" if raw_current_value.present?
+
+      primary_evidence_item["summary"].presence || reason
+    end
+
+    def improvement_steps(limit: 3)
+      sources = [
+        candidate_explanation["steps"],
+        execution_steps,
+        execution_units.map { |unit| unit["label"] },
+        action_expansion["execution_steps"],
+        metadata["execution_steps"],
+        metadata.dig("execution_instruction", "completion_criteria")
+      ]
+      steps = sources.map { |source| Array(source).compact_blank }.find(&:any?)
+      steps = [ summary.presence || action_candidate.description.presence || action_candidate.title ] if steps.blank?
+      steps.first(limit)
+    end
+
+    def improvement_transition_label
+      if raw_current_value.present? && raw_target_value.present?
+        "#{metric_name_label}: #{current_label} → #{benchmark_label}"
+      elsif amount_label != "未設定"
+        "実施量: #{amount_label}"
+      elsif expected_effect_label != "未算出"
+        expected_effect_label
+      else
+        "改善幅は実行後の計測で確定"
+      end
+    end
+
+    def expected_outcome_label
+      parts = []
+      parts << expected_effect_label unless expected_effect_label == "未算出"
+      if action_candidate.expected_profit_yen.to_i.positive? || action_candidate.success_probability.to_d.positive?
+        parts << "期待利益 #{ActiveSupport::NumberHelper.number_to_currency(action_candidate.expected_profit_yen, unit: '¥', precision: 0)}・成功確率 #{(action_candidate.success_probability.to_d * 100).round}%"
+      end
+      parts.presence&.join(" / ") || "効果は実行後の実績で確認"
+    end
+
+    def verification_label
+      candidate_explanation["verification"].presence || begin
+        if measurement_metric_name.present?
+          "#{measurement_source_label}の#{metric_name_label}を実行前後で比較"
+        else
+          "#{source_label}の保存済み指標とActionResultで結果を確認"
+        end
+      end
     end
 
     def lines
@@ -242,6 +329,78 @@ module Aicoo
       @shop_data_growth_plan ||= Aicoo::ShopDataGrowthPlan.for_candidate(action_candidate)
     end
 
+    def candidate_explanation
+      @candidate_explanation ||= metadata.fetch("candidate_explanation", {}).to_h
+    end
+
+    def action_expansion
+      @action_expansion ||= metadata.fetch("action_expansion", {}).to_h
+    end
+
+    def requested_metric_name
+      candidate_explanation.dig("measurement", "metric").presence ||
+        evidence["source_metric"].presence ||
+        metadata["source_metric"].presence ||
+        inferred_metric_name
+    end
+
+    def measurement_metric_name
+      requested_metric_name.presence || primary_evidence_item["metric_name"].presence
+    end
+
+    def metric_name_label
+      METRIC_LABELS.fetch(measurement_metric_name.to_s, measurement_metric_name.to_s.humanize.presence || "対象指標")
+    end
+
+    def primary_evidence_item
+      @primary_evidence_item ||= begin
+        items = Array(evidence["items"]).map { |item| item.to_h.deep_stringify_keys }
+        requested = requested_metric_name
+        items.find { |item| requested.present? && item["metric_name"].to_s == requested.to_s } ||
+          items.find { |item| item["current_value"].present? } ||
+          {}
+      end
+    end
+
+    def raw_current_value
+      candidate_explanation.dig("measurement", "current").presence ||
+        evidence["current_value"].presence ||
+        evidence["metric_before"].presence ||
+        primary_evidence_item["current_value"].presence
+    end
+
+    def raw_target_value
+      candidate_explanation.dig("measurement", "target").presence || evidence["benchmark_value"].presence
+    end
+
+    def measurement_source_label
+      source = candidate_explanation.dig("measurement", "source").presence ||
+        primary_evidence_item["source"].presence ||
+        Array(evidence["source"]).compact_blank.first
+      SOURCE_LABELS.fetch(source.to_s, source.to_s.presence || source_label)
+    end
+
+    def human_evaluation_reason
+      lines = action_candidate.evaluation_reason.to_s.lines.map(&:strip).compact_blank.reject do |line|
+        line.match?(/\A(?:metric_rule|business_analyzer|opportunity|action_planner):/)
+      end
+      selected = lines.find { |line| line.start_with?("なぜ:", "理由:") } || lines.first
+      selected.to_s.sub(/\A(?:なぜ|理由):\s*/, "")
+    end
+
+    def inferred_metric_name
+      text = [ evidence["issue_type"], metadata["metric_rule"], action_candidate.title ].compact.join(" ").downcase
+      return "ctr" if text.include?("ctr")
+      return "bounce_rate" if text.match?(/bounce|直帰/)
+      return "conversion_rate" if text.match?(/conversion.rate|cvr|cv率/)
+      return "average_engagement_time_seconds" if text.match?(/engagement.time|滞在時間/)
+      return "views_per_session" if text.match?(/views.per.session|回遊/)
+      return "scroll_rate" if text.match?(/scroll|スクロール/)
+      return "competition_score" if text.match?(/competition|競合/)
+      return "impressions" if text.match?(/impression|表示回数/)
+      return "clicks" if text.match?(/click|クリック/)
+    end
+
     def article_candidate?
       article_candidate.present? || action_candidate.action_type == "new_article_candidate"
     end
@@ -250,11 +409,13 @@ module Aicoo
       @article_candidate ||= metadata.fetch("article_candidate", {}).to_h
     end
 
-    def metric_label(value)
+    def metric_value_label(value)
       return "未設定" if value.blank?
 
       numeric = BigDecimal(value.to_s)
-      return "#{(numeric * 100).round(1)}%" if numeric >= 0 && numeric <= 1
+      return "#{(numeric * 100).round(1)}%" if PERCENTAGE_METRICS.include?(measurement_metric_name.to_s)
+      return "#{numeric.round(1)}秒" if measurement_metric_name.to_s == "average_engagement_time_seconds"
+      return "#{numeric.round}円" if measurement_metric_name.to_s == "revenue_30d"
 
       numeric.frac.zero? ? numeric.to_i.to_s : numeric.round(2).to_s
     rescue ArgumentError

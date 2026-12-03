@@ -137,6 +137,7 @@ class BusinessesController < ApplicationController
                                     :generation_source,
                                     :metadata,
                                     :practicality_score,
+                                    :success_probability,
                                     :expected_profit_yen,
                                     :expected_hourly_value_yen,
                                     :final_expected_value_yen,
@@ -144,6 +145,9 @@ class BusinessesController < ApplicationController
                                     :created_at
                                   )
                                   .to_a
+    @action_candidate_evidence_presenters = @action_candidates.index_with do |candidate|
+      Aicoo::ActionCandidateEvidencePresenter.new(candidate)
+    end
     @ai_improvement_action_candidates = @action_candidates.select do |candidate|
       candidate.status.present? &&
         !candidate.status.in?(ActionCandidate::INACTIVE_STATUSES) &&

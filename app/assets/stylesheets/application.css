@@ -2850,6 +2850,10 @@ textarea {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
+.action-candidate-sections {
+  grid-template-columns: minmax(0, 1fr);
+}
+
 .aicoo-card-compact,
 .aicoo-empty-state {
   padding: 12px 14px;
@@ -3401,6 +3405,52 @@ textarea {
 
   table {
     min-width: 720px;
+  }
+
+  .action-candidate-table {
+    display: block;
+    min-width: 0;
+    width: 100%;
+  }
+
+  .action-candidate-table thead {
+    display: none;
+  }
+
+  .action-candidate-table tbody,
+  .action-candidate-table tr,
+  .action-candidate-table td {
+    display: block;
+    width: 100%;
+  }
+
+  .action-candidate-table tr {
+    border-bottom: 1px solid var(--border);
+    padding: 12px;
+  }
+
+  .action-candidate-table tr:last-child {
+    border-bottom: 0;
+  }
+
+  .action-candidate-table td,
+  .action-candidate-table td.number {
+    border: 0;
+    padding: 6px 0;
+    text-align: left;
+  }
+
+  .action-candidate-table td::before {
+    color: var(--muted);
+    content: attr(data-label);
+    display: block;
+    font-size: 12px;
+    font-weight: 700;
+    margin-bottom: 4px;
+  }
+
+  .action-candidate-table td[data-label=""]::before {
+    display: none;
   }
 
   .aicoo-current-mode,

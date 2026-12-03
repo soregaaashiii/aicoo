@@ -29,7 +29,7 @@
 <% action_plan = metadata["action_plan"].to_h %>
 <% article_plan = @action_candidate.execution_mode == "content_creation" ? @execution_brief.article_plan : {} %>
 <% expansion = metadata.fetch("action_expansion", {}) %>
-<% execution_steps = @shop_quality_verification_plan&.execution_steps || Array(action_plan["execution_steps"]).presence || Array(expansion["execution_steps"]).presence || @execution_brief.completion_criteria.first(4) %>
+<% execution_steps = @shop_quality_verification_plan&.execution_steps || @evidence_presenter.improvement_steps(limit: 5) %>
 <% source_query = metadata["source_query"].presence || metadata["target_query"].presence || metadata["query"].presence || metadata["search_query"].presence || metadata.dig("evidence", "query").presence %>
 <% reason_text = @evidence_presenter&.reason.presence || metadata.dig("evidence", "reason").presence || @action_candidate.evaluation_reason.presence || @action_candidate.description %>
 <% target_text = @evidence_presenter&.target_label.presence || metadata["target"].presence || expansion["target"].presence || "対象は下の「対象」で確認してください。" %>
@@ -43,13 +43,9 @@
 <% article_metadata = metadata["article_candidate"].to_h %>
 <% article_action = @action_candidate.execution_mode == "content_creation" || @action_candidate.action_type.in?(%w[new_article_candidate article_create article_update seo_article]) || article_metadata.present? %>
 <% lp_action = @action_candidate.generation_source == "lp_learning" || @action_candidate.action_type.in?(%w[build_lp lp_experiment market_test]) || metadata["lp_name"].present? || metadata["landing_page"].present? %>
-<% issue_sentence = if source_query.present?
-  "「#{source_query}」に関連する需要があります。#{reason_text}"
-else
-  reason_text
-end %>
+<% issue_sentence = @evidence_presenter.current_state_label %>
 <% evidence_sentence = @evidence_presenter&.source_label.present? ? "#{@evidence_presenter.source_label} のデータを根拠にしています。" : "保存済みの事業データと施策メモを根拠にしています。" %>
-<% expected_sentence = "実行すると #{number_to_currency(@action_candidate.expected_profit_yen, unit: "¥", precision: 0)} の期待利益、成功率 #{number_to_percentage(@action_candidate.success_probability.to_d * 100, precision: 0)} を見込んでいます。" %>
+<% expected_sentence = [@evidence_presenter.improvement_transition_label, @evidence_presenter.expected_outcome_label, "確認: #{@evidence_presenter.verification_label}"].uniq.join("。") %>
 
 <section class="dashboard-section aicoo-decision-hero">
   <div class="aicoo-decision-card">

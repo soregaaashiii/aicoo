@@ -754,6 +754,7 @@ class MetricActionCandidateGenerator
       "data_sources_used" => %w[ga4 gsc internal],
       "low_confidence" => metric_days_count < 7,
       "confidence_note" => confidence_note,
+      "candidate_explanation" => candidate_explanation(spec),
       "business_type_playbook" => business_type_playbook.call(spec_attributes(spec)).metadata
     }
     metadata.merge!(shop_data_growth_plan.metadata) if spec.key == Aicoo::ShopDataGrowthPlan::METRIC_RULE
@@ -765,6 +766,94 @@ class MetricActionCandidateGenerator
       "missing_sources" => [ "serp" ],
       "confidence_penalty" => true
     )
+  end
+
+  def candidate_explanation(spec)
+    {
+      "problem" => spec.evaluation_reason,
+      "steps" => spec.execution_prompt.to_s.scan(/[^。]+。?/).map(&:strip).compact_blank,
+      "measurement" => candidate_measurement(spec),
+      "expected_outcome" => candidate_expected_outcome(spec)
+    }
+  end
+
+  def candidate_measurement(spec)
+    source, metric, current, target = case spec.key
+    when "early_google_connection"
+      [ "internal", "google_connection", "未接続", "接続済み" ]
+    when "early_lp_publish"
+      [ "internal", "published_landing_pages", 0, 1 ]
+    when "early_cta_setup"
+      [ "internal", "cta_clicks", 0, 1 ]
+    when "early_article_content_shortage"
+      [ "activity_log", "article_activity", 0, 1 ]
+    when "early_shop_data_shortage"
+      [ "activity_log", "shop_activity", 0, 1 ]
+    when "early_gsc_click_zero"
+      [ "gsc", "clicks", 0, 1 ]
+    when "early_pv_zero"
+      [ "ga4", "pageviews", 0, 1 ]
+    when "early_conversion_path_missing", "conversion_path_improvement"
+      [ "ga4", "conversions", 0, 1 ]
+    when "early_internal_link_shortage"
+      [ "ga4", "views_per_session", average_views_per_session_for_available_metrics.round(2), 1.2 ]
+    when "internal_link_improvement", "engagement_navigation_improvement"
+      [ "ga4", "views_per_session", recent7_views_per_session.round(2), 1.3 ]
+    when "engagement_time_improvement"
+      [ "ga4", "average_engagement_time_seconds", recent7_average(:average_engagement_time_seconds).round, 90 ]
+    when "engagement_exit_path_improvement"
+      current = "直帰率 #{(recent7_average_rate(:bounce_rate) * 100).round(1)}% / CV率 #{(recent7_conversion_rate * 100).round(1)}%"
+      [ "ga4", "conversion_rate", current, "直帰率70%未満 または CV率1%超" ]
+    when "engagement_scroll_improvement"
+      [ "ga4", "scroll_rate", recent7_scroll_rate.round(4), 0.35 ]
+    when "ctr_improvement"
+      [ "gsc", "clicks", recent7_total(:clicks), "現状より増加" ]
+    when "proxy_growth_reinforce", "proxy_decline_repair"
+      [ "internal", "proxy_score", proxy_delta.round(2), "低下解消または増加継続" ]
+    when "serp_rank_decline_risk", "serp_competition_rising"
+      [ "serp", "competition_score", latest_serp_analysis&.competition_score, "上位との差分を特定して解消" ]
+    when "serp_branded_search_page_gap", "serp_uncovered_keyword"
+      [ "serp", "competition_score", "未対策", "対応ページ1件" ]
+    when "revenue_expansion"
+      [ "internal", "revenue_30d", recent30_revenue, "勝ち筋を1件以上横展開" ]
+    when "zero_revenue_continue_validation", "zero_revenue_pause_or_withdraw"
+      [ "internal", "revenue_30d", 0, "継続・保留・撤退の判断確定" ]
+    else
+      [ "internal", nil, nil, nil ]
+    end
+
+    { "source" => source, "metric" => metric, "current" => current, "target" => target }.compact
+  end
+
+  def candidate_expected_outcome(spec)
+    {
+      "early_google_connection" => "GA4/GSCの実測データを使って次の改善候補を判断できる",
+      "early_serp_optional_setup" => "SERPを使うかを確定し、必要な場合は競合・キーワード分析を開始できる",
+      "early_lp_publish" => "公開LPで流入・CTA・CVの計測を開始できる",
+      "early_cta_setup" => "CTAクリックを記録し、導線の良否を判定できる",
+      "early_article_content_shortage" => "検索流入を受ける記事またはLPが1件増える",
+      "early_shop_data_shortage" => "優先エリアの店舗データと送客導線を増やせる",
+      "early_gsc_click_zero" => "検索結果から最初のクリックを獲得できる状態に近づく",
+      "early_pv_zero" => "公開ページのPVをGA4で確認できる",
+      "early_conversion_path_missing" => "閲覧を電話・地図・予約などのCV行動へつなげられる",
+      "early_internal_link_shortage" => "1セッションあたりの閲覧ページ数を1.2超へ近づける",
+      "proxy_growth_reinforce" => "伸びている要因を再現し、代理指標の増加を継続する",
+      "proxy_decline_repair" => "低下している指標とページを特定し、悪化要因を止める",
+      "ctr_improvement" => "増えた表示回数を検索クリックへ転換する",
+      "conversion_path_improvement" => "既存クリックを電話・地図・外部送客などのCVへ転換する",
+      "internal_link_improvement" => "1セッションあたりの閲覧ページ数を1.3超へ近づける",
+      "engagement_time_improvement" => "平均滞在時間を90秒以上へ近づける",
+      "engagement_navigation_improvement" => "1セッションあたりの閲覧ページ数を1.3超へ近づける",
+      "engagement_exit_path_improvement" => "直帰率を下げるかCV率を1%超へ近づける",
+      "engagement_scroll_improvement" => "スクロール率を35%以上へ近づける",
+      "serp_rank_decline_risk" => "順位低下につながる競合との差分を特定できる",
+      "serp_competition_rising" => "上位競合との差分を既存ページで解消する",
+      "serp_branded_search_page_gap" => "指名検索の受け皿となるページを1件用意する",
+      "serp_uncovered_keyword" => "未対策キーワードの受け皿を1件用意する",
+      "revenue_expansion" => "売上が発生した勝ち筋を別ページまたは別チャネルへ横展開する",
+      "zero_revenue_continue_validation" => "伸びている代理指標を収益行動へ接続する",
+      "zero_revenue_pause_or_withdraw" => "追加投資前に継続・保留・撤退の判断を確定する"
+    }.fetch(spec.key, spec.title)
   end
 
   def shop_data_growth_plan

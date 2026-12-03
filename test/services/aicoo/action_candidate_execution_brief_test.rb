@@ -51,6 +51,8 @@ module Aicoo
       assert_no_match(/現在 → 変更後|Codexへ渡す修正文|After（AI生成）/, brief.prompt_markdown)
       assert_includes brief.prompt_markdown, "大阪 喫煙 カフェ"
       assert_equal "吸えログ", brief.openai_context.dig(:business, "name")
+      assert_equal "未算出", brief.expected_effects[:ctr]
+      assert_equal "未算出", brief.expected_effects[:rank]
     end
 
     test "hides metric-derived pseudo target url and shows candidate pages" do

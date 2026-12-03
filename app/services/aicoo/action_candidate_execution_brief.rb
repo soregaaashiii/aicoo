@@ -78,8 +78,8 @@ module Aicoo
 
     def expected_effects
       {
-        ctr: metadata["expected_ctr_delta"].presence || "+0.8%",
-        rank: metadata["expected_rank_delta"].presence || "+2.3位",
+        ctr: metadata["expected_ctr_delta"].presence || "未算出",
+        rank: metadata["expected_rank_delta"].presence || "未算出",
         profit: expected_profit_label,
         hourly: expected_hourly_label
       }
