@@ -132,7 +132,72 @@ module Aicoo
       assert_operator decision.candidates.size, :>, 1
     end
 
+    test "verification gap carries concrete shops and individual execution units" do
+      @business.update!(
+        metadata: {
+          "capabilities" => {
+            "assets" => [
+              {
+                "asset_type" => "listings",
+                "can_create" => true,
+                "can_update" => true,
+                "estimated_minutes" => 45,
+                "historical_success_rate" => 0.5,
+                "expected_roi" => 1.0
+              }
+            ]
+          }
+        }
+      )
+      plan = verification_plan
+
+      plan_class = ShopQualityVerificationPlan
+      original_build = plan_class.method(:build)
+      plan_class.define_singleton_method(:build) { |**| plan }
+
+      begin
+        decision = Aicoo::ActionDecisionEngine.call(
+          opportunity_for(
+            opportunity_type: "verification_gap",
+            target: { "label" => "吸えログ 比較", "query" => "吸えログ 比較", "amount" => 15 }
+          )
+        )
+      ensure
+        plan_class.define_singleton_method(:build) { |*args, **kwargs, &block| original_build.call(*args, **kwargs, &block) }
+      end
+
+      assert decision.valid?
+      assert_equal plan.title, decision.concrete_task
+      assert_equal 15, decision.execution_units.size
+      assert_equal "shop", decision.target_type
+      assert_equal "確認対象1の喫煙情報を確認する", decision.execution_units.first.fetch("label")
+      saved_plan = decision.selected.required_resources.fetch("quality_verification_plan")
+      assert_equal plan.target_shop_ids, saved_plan.fetch("target_shop_ids")
+      assert_equal 15, saved_plan.fetch("target_count")
+    end
+
     private
+
+    def verification_plan
+      targets = (1..15).map do |id|
+        ShopQualityVerificationPlan::Target.new(
+          id: id.to_s,
+          name: "確認対象#{id}",
+          area: "梅田",
+          genre: "居酒屋",
+          reason: "喫煙情報が未確認",
+          public_url: "https://suelog.jp/shops/#{id}",
+          admin_url: "https://suelog.jp/panel_8m4k/shops/#{id}/edit"
+        )
+      end
+      ShopQualityVerificationPlan.new(
+        business_name: @business.name,
+        query: "吸えログ 比較",
+        targets: targets,
+        completed_shop_ids: [],
+        started_at: Time.zone.parse("2026-12-01 09:00:00")
+      )
+    end
 
     def opportunity_for(opportunity_type:, target:, expected_value_yen: 20_000, expected_hours: 1.5, success_probability: 0.4, required_resources: {})
       issue = Aicoo::BusinessAnalyzers::BaseAnalyzer::Issue.new(

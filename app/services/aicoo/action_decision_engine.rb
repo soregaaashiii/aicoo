@@ -433,13 +433,31 @@ module Aicoo
     def verification_gap_actions(asset)
       return [] unless %w[listings owner_tasks].include?(asset.asset_type)
 
+      if (plan = shop_quality_verification_plan)
+        return [ {
+          strategy_type: "quality_verification",
+          task: plan.title,
+          goal: plan.expected_effect,
+          target_type: "shop",
+          execution_mode: "manual_operation",
+          steps: plan.execution_steps,
+          execution_units: plan.execution_units,
+          required_resources: { "quality_verification_plan" => plan.metadata }
+        } ]
+      end
+
       [ {
         strategy_type: "quality_verification",
-        task: "#{plain_target}に関連する未確認データを15件確認する",
-        goal: "品質確認済み資産を増やしてCV意図の強い流入に応える",
+        task: "吸えログの未確認店舗15件について喫煙情報を確認する",
+        goal: "確認済み店舗情報を15件増やし、比較検討時に正確な店舗情報を表示できる状態にする",
         target_type: "quality_asset",
         execution_mode: "manual_operation",
-        steps: %w[対象一覧取得 情報確認 更新 ActionResult登録],
+        steps: [
+          "吸えログ管理画面で未確認店舗を開く",
+          "喫煙可否・喫煙区分・最終確認日を確認する",
+          "確認結果を保存する",
+          "AICOOの進捗が更新されたことを確認する"
+        ],
         required_resources: {}
       } ]
     end
@@ -614,6 +632,9 @@ module Aicoo
     end
 
     def execution_units_for(action, hours)
+      explicit_units = Array(action[:execution_units]).map { |unit| unit.to_h.deep_stringify_keys }
+      return explicit_units if explicit_units.any?
+
       [
         {
           "label" => action.fetch(:task),
@@ -624,6 +645,16 @@ module Aicoo
           "target_identifier" => target_identifier
         }.compact
       ]
+    end
+
+    def shop_quality_verification_plan
+      return @shop_quality_verification_plan if defined?(@shop_quality_verification_plan)
+
+      @shop_quality_verification_plan = Aicoo::ShopQualityVerificationPlan.build(
+        business: opportunity.business,
+        query: plain_target,
+        started_at: Time.current
+      )
     end
 
     def pattern = opportunity.opportunity_type.to_s

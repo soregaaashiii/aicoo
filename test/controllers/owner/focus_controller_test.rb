@@ -394,6 +394,57 @@ module Owner
       end
     end
 
+    test "quality verification candidate shows exact progress and next shop in today" do
+      candidate = action_candidates(:nagazakicho_article)
+      candidate.update_columns(
+        title: "曖昧な旧タイトル",
+        status: "idea",
+        action_type: "data_preparation",
+        generation_source: "business_analyzer",
+        immediate_value_yen: 8_000,
+        success_probability: 0.4,
+        metadata: {
+          "quality_verification_plan" => {
+            "metric_rule" => Aicoo::ShopQualityVerificationPlan::METRIC_RULE,
+            "target_count" => 2,
+            "completed_count" => 1,
+            "remaining_count" => 1,
+            "target_shop_ids" => %w[101 102],
+            "completed_shop_ids" => [ "101" ],
+            "started_at" => 1.hour.ago.iso8601,
+            "target_shops" => [
+              { "id" => "101", "name" => "確認済み店舗", "reason" => "喫煙情報が未確認" },
+              { "id" => "102", "name" => "次の店舗", "reason" => "最終確認日が未登録" }
+            ]
+          }
+        },
+        updated_at: Time.current
+      )
+      expected_value_context = Aicoo::BusinessExpectedValue::BatchContext.new(Business.real_businesses)
+      expected_value_context.define_singleton_method(:suelog_shop_click_inputs) do |start_at:, end_at:|
+        { "source" => "test", "total_clicks" => 0, "start_at" => start_at, "end_at" => end_at }
+      end
+      context_class = Aicoo::BusinessExpectedValue::BatchContext
+      original_new = context_class.method(:new)
+      context_class.define_singleton_method(:new) { |*| expected_value_context }
+
+      begin
+        items = Aicoo::RequestQueryContext.within do
+          Aicoo::TodayActionBoard.new(per_page: 100).call.items
+        end
+        item = items.find { |row| row.stable_id == "action_candidate:#{candidate.id}" }
+
+        assert item
+        assert_equal "吸えログの未確認店舗2件を確認する（1/2件）", item.concrete_task
+        assert_equal "吸えログの未確認店舗2件（進捗 1/2件）", item.target
+        assert_equal "次の店舗を開き、喫煙情報を確認する（残り1件）", item.owner_next_step
+        assert_not_includes item.reason, "verified_listings"
+        assert_not_includes item.stopped_reason.to_s, "対象ページ未特定"
+      ensure
+        context_class.define_singleton_method(:new) { |*args, **kwargs, &block| original_new.call(*args, **kwargs, &block) }
+      end
+    end
+
     test "excludes tabelog target url and broken article path from today ranking" do
       tabelog = create_today_candidate!(
         title: "食べログを改善する",

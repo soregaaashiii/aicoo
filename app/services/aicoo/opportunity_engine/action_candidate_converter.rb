@@ -41,6 +41,7 @@ module Aicoo
           "expected_ctr_lift" => article_candidate_metadata_for(issue, decision)&.fetch("expected_ctr_lift", nil),
           "required_data" => article_candidate_metadata_for(issue, decision)&.fetch("required_data", nil),
           "execution_units" => decision.execution_units,
+          "quality_verification_plan" => quality_verification_plan_metadata_for(decision),
           "concretization_status" => concretization_status,
           "concretization_warnings" => concretization_warnings,
           "codex_eligible" => decision.execution_mode == "code_revision"
@@ -81,6 +82,7 @@ module Aicoo
             "evidence" => analyzer.evidence_for(issue),
             "data_sources_used" => data_sources_used_for(issue),
             "execution_units" => plan.execution_units,
+            "quality_verification_plan" => quality_verification_plan_metadata_for(decision),
             "execution_mode" => plan.execution_mode,
             "work_type" => work_type_for(issue, decision),
             "article_candidate" => article_candidate_metadata_for(issue, decision),
@@ -135,6 +137,10 @@ module Aicoo
 
         selected.required_resources.to_h.deep_stringify_keys["article_candidate"].presence ||
           selected.supporting_metrics.to_h.deep_stringify_keys["article_candidate"].presence
+      end
+
+      def quality_verification_plan_metadata_for(decision)
+        decision.selected&.required_resources.to_h.deep_stringify_keys["quality_verification_plan"].presence
       end
 
       def evaluation_reason_for(plan)

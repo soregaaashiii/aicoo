@@ -29,6 +29,7 @@ class BusinessActivityLog < ApplicationRecord
 
   after_create :register_activity_evaluation_trigger
   after_create_commit :sync_shop_data_growth_progress
+  after_create_commit :sync_shop_quality_verification_progress
   after_create_commit :invoke_activity_evaluation_trigger
 
   def self.record!(business:, attributes:)
@@ -128,6 +129,15 @@ class BusinessActivityLog < ApplicationRecord
   rescue StandardError => e
     Rails.logger.warn(
       "[ShopDataGrowthProgress] callback failed activity_log_id=#{id} " \
+      "error=#{e.class}: #{e.message}"
+    )
+  end
+
+  def sync_shop_quality_verification_progress
+    Aicoo::ShopQualityVerificationProgressUpdater.call(activity_log: self)
+  rescue StandardError => e
+    Rails.logger.warn(
+      "[ShopQualityVerificationProgress] callback failed activity_log_id=#{id} " \
       "error=#{e.class}: #{e.message}"
     )
   end

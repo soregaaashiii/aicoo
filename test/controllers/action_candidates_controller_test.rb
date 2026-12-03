@@ -180,6 +180,55 @@ class ActionCandidatesControllerTest < ActionDispatch::IntegrationTest
     assert_includes response.body, "https://it-trend.jp/log_management/article/84-0008"
   end
 
+  test "show lists quality verification targets with progress and direct links" do
+    @action_candidate.update_columns(
+      title: "吸えログの未確認店舗2件を確認する（1/2件）",
+      metadata: @action_candidate.metadata.to_h.merge(
+        "quality_verification_plan" => {
+          "metric_rule" => Aicoo::ShopQualityVerificationPlan::METRIC_RULE,
+          "target_count" => 2,
+          "completed_count" => 1,
+          "remaining_count" => 1,
+          "target_shop_ids" => %w[101 102],
+          "completed_shop_ids" => [ "101" ],
+          "started_at" => 1.hour.ago.iso8601,
+          "target_shops" => [
+            {
+              "id" => "101",
+              "name" => "確認済み店舗",
+              "area" => "梅田",
+              "genre" => "居酒屋",
+              "reason" => "喫煙情報が未確認",
+              "public_url" => "https://suelog.jp/shops/101",
+              "admin_url" => "https://suelog.jp/panel_8m4k/shops/101/edit"
+            },
+            {
+              "id" => "102",
+              "name" => "次に確認する店舗",
+              "area" => "難波",
+              "genre" => "バー",
+              "reason" => "最終確認から180日以上経過",
+              "public_url" => "https://suelog.jp/shops/102",
+              "admin_url" => "https://suelog.jp/panel_8m4k/shops/102/edit"
+            }
+          ]
+        }
+      ),
+      updated_at: Time.current
+    )
+
+    get action_candidate_url(@action_candidate)
+
+    assert_response :success
+    assert_includes response.body, "確認対象店舗"
+    assert_includes response.body, "進捗 1 / 2件"
+    assert_includes response.body, "次に確認する店舗を開き、喫煙情報を確認する"
+    assert_includes response.body, "喫煙可否"
+    assert_select "a[href='https://suelog.jp/shops/102']", text: "店舗ページ"
+    assert_select "a[href='https://suelog.jp/panel_8m4k/shops/102/edit']", text: "確認・編集"
+    assert_not_includes response.body, "verified_listings"
+  end
+
   test "action workspace keeps today context and avoids business breadcrumb" do
     @action_candidate.update!(status: "idea")
 

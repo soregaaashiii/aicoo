@@ -584,6 +584,7 @@ module Aicoo
 
     def execution_readiness_display_applicable?(candidate, execution_mode)
       return false if Aicoo::ShopDataGrowthPlan.for_candidate(candidate)
+      return false if shop_quality_verification_plan(candidate)
 
       metadata = candidate.metadata.to_h
       candidate.action_type.to_s == "data_preparation" ||
@@ -687,7 +688,8 @@ module Aicoo
     end
 
     def concrete_task_for(candidate, presenter, action_plan)
-      text = action_plan["summary"].presence ||
+      text = shop_quality_verification_plan(candidate)&.title ||
+        action_plan["summary"].presence ||
         candidate.metadata.to_h["concrete_task"].presence ||
         candidate.metadata.to_h.dig("decision", "selected", "concrete_task").presence ||
         presenter.summary.presence ||
@@ -701,6 +703,7 @@ module Aicoo
 
     def target_for(candidate, presenter, action_plan)
       return "未作成" if new_content_action?(candidate)
+      return shop_quality_verification_plan(candidate).target_label if shop_quality_verification_plan(candidate)
 
       target = action_plan["target"].presence ||
         action_plan["target_url_or_identifier"].presence ||
@@ -749,6 +752,9 @@ module Aicoo
       shop_data_growth_plan = Aicoo::ShopDataGrowthPlan.for_candidate(candidate)
       return shop_data_growth_plan.owner_next_step if shop_data_growth_plan
 
+      quality_verification_plan = shop_quality_verification_plan(candidate)
+      return quality_verification_plan.owner_next_step if quality_verification_plan
+
       if owner_action_task
         return "実行前レビューを確認して承認する" if lp_generation_plan_task?(owner_action_task)
         return "失敗内容を確認して再実行を判断する" if owner_action_task.status == "failed"
@@ -761,6 +767,13 @@ module Aicoo
         action_plan["owner_next_step"].presence ||
         Array(action_plan["execution_units"]).compact_blank.first.to_h["label"].presence ||
         presenter.execution_units.first.to_h["label"].presence
+    end
+
+    def shop_quality_verification_plan(candidate)
+      @shop_quality_verification_plans ||= {}
+      return @shop_quality_verification_plans[candidate.id] if @shop_quality_verification_plans.key?(candidate.id)
+
+      @shop_quality_verification_plans[candidate.id] = Aicoo::ShopQualityVerificationPlan.for_candidate(candidate)
     end
 
     def concrete_text_allowed?(candidate)

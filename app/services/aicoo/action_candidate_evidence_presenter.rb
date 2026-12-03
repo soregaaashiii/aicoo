@@ -68,7 +68,8 @@ module Aicoo
     end
 
     def execution_units
-      source = Array(action_plan["execution_units"]).presence || Array(metadata["execution_units"])
+      source = shop_quality_verification_plan&.execution_units
+      source ||= Array(action_plan["execution_units"]).presence || Array(metadata["execution_units"])
       source = shop_data_growth_plan.execution_units if source.blank? && shop_data_growth_plan
       source.map do |unit|
         unit.to_h.deep_stringify_keys
@@ -90,7 +91,8 @@ module Aicoo
     end
 
     def execution_mode
-      action_plan["execution_mode"].presence ||
+      ("manual_operation" if shop_quality_verification_plan) ||
+        action_plan["execution_mode"].presence ||
         metadata["execution_mode"].presence ||
         ("data_operation" if shop_data_growth_plan) ||
         action_candidate.execution_mode
@@ -112,6 +114,8 @@ module Aicoo
     end
 
     def target_label
+      return shop_quality_verification_plan.target_label if shop_quality_verification_plan
+
       [
         evidence["query"].presence && "「#{evidence['query']}」",
         evidence["page_path"],
@@ -136,10 +140,14 @@ module Aicoo
     end
 
     def expected_effect_label
+      return shop_quality_verification_plan.expected_effect if shop_quality_verification_plan
+
       evidence["expected_effect"].presence || action_candidate.evaluation_reason.to_s.lines.grep(/期待効果/).first.to_s.sub("期待効果:", "").strip.presence || "未算出"
     end
 
     def reason
+      return shop_quality_verification_plan.reason if shop_quality_verification_plan
+
       action_plan["goal"].presence || evidence["reason"].presence || "根拠データに基づいて生成された作業です。"
     end
 
@@ -152,7 +160,8 @@ module Aicoo
     end
 
     def summary
-      action_plan["summary"].presence ||
+      shop_quality_verification_plan&.title ||
+        action_plan["summary"].presence ||
         metadata["concrete_task"].presence ||
         metadata.dig("decision", "selected", "concrete_task").presence ||
         shop_data_growth_plan&.title
@@ -218,8 +227,15 @@ module Aicoo
     def evidence
       @evidence ||= begin
         stored = metadata.fetch("evidence", {}).to_h
+        stored = stored.merge(shop_quality_verification_plan.evidence) if shop_quality_verification_plan
         shop_data_growth_plan ? stored.merge(shop_data_growth_plan.evidence) : stored
       end
+    end
+
+    def shop_quality_verification_plan
+      return @shop_quality_verification_plan if defined?(@shop_quality_verification_plan)
+
+      @shop_quality_verification_plan = Aicoo::ShopQualityVerificationPlan.for_candidate(action_candidate)
     end
 
     def shop_data_growth_plan

@@ -29,12 +29,12 @@
 <% action_plan = metadata["action_plan"].to_h %>
 <% article_plan = @action_candidate.execution_mode == "content_creation" ? @execution_brief.article_plan : {} %>
 <% expansion = metadata.fetch("action_expansion", {}) %>
-<% execution_steps = Array(action_plan["execution_steps"]).presence || Array(expansion["execution_steps"]).presence || @execution_brief.completion_criteria.first(4) %>
+<% execution_steps = @shop_quality_verification_plan&.execution_steps || Array(action_plan["execution_steps"]).presence || Array(expansion["execution_steps"]).presence || @execution_brief.completion_criteria.first(4) %>
 <% source_query = metadata["source_query"].presence || metadata["target_query"].presence || metadata["query"].presence || metadata["search_query"].presence || metadata.dig("evidence", "query").presence %>
 <% reason_text = @evidence_presenter&.reason.presence || metadata.dig("evidence", "reason").presence || @action_candidate.evaluation_reason.presence || @action_candidate.description %>
 <% target_text = @evidence_presenter&.target_label.presence || metadata["target"].presence || expansion["target"].presence || "対象は下の「対象」で確認してください。" %>
 <% concrete_task_text = metadata["concrete_task"].presence || metadata.dig("decision", "selected", "concrete_task").presence %>
-<% next_action_text = action_plan["owner_output"].presence || action_plan["summary"].presence || concrete_task_text || display_action_title %>
+<% next_action_text = @shop_quality_verification_plan&.owner_next_step || action_plan["owner_output"].presence || action_plan["summary"].presence || concrete_task_text || display_action_title %>
 <% proposed_new = metadata["url_classification"].to_s == "proposed_new" || metadata["target_url_type"].to_s == "proposed_new" || @action_candidate.action_type.in?(%w[new_article_candidate article_create seo_article]) %>
 <% target_url = proposed_new ? nil : metadata["target_url"].presence %>
 <% raw_planned_url = metadata["planned_url"].presence || metadata["proposed_url"].presence || metadata["recommended_url"].presence || metadata["recommended_slug"].presence || metadata["recommended_url_slug"].presence %>
@@ -107,6 +107,49 @@ end %>
     </ol>
   </div>
 </section>
+
+<% if @shop_quality_verification_plan %>
+  <section class="dashboard-section" id="shop-quality-verification-targets">
+    <div class="section-heading">
+      <div>
+        <h2>確認対象店舗</h2>
+        <p>進捗 <%= @shop_quality_verification_plan.completed_count %> / <%= @shop_quality_verification_plan.target_count %>件。吸えログで保存すると自動で反映されます。</p>
+      </div>
+    </div>
+    <div class="aicoo-card aicoo-card-compact">
+      <h3>確認する項目</h3>
+      <p><%= Aicoo::ShopQualityVerificationPlan::VERIFICATION_FIELDS.join(" / ") %></p>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>状態</th>
+            <th>店舗</th>
+            <th>地域・ジャンル</th>
+            <th>確認理由</th>
+            <th>操作</th>
+          </tr>
+        </thead>
+        <tbody>
+          <% @shop_quality_verification_plan.targets.each do |target| %>
+            <% completed = @shop_quality_verification_plan.completed_shop_ids.include?(target.id.to_s) %>
+            <tr>
+              <td><span class="pill"><%= completed ? "完了" : "未確認" %></span></td>
+              <td><strong><%= target.name %></strong><br><small>Shop #<%= target.id %></small></td>
+              <td><%= [target.area, target.genre].compact_blank.join(" / ").presence || "未登録" %></td>
+              <td><%= target.reason %></td>
+              <td>
+                <%= link_to "店舗ページ", target.public_url, target: "_blank", rel: "noopener", class: "button secondary" %>
+                <%= link_to "確認・編集", target.admin_url, target: "_blank", rel: "noopener", class: "button" %>
+              </td>
+            </tr>
+          <% end %>
+        </tbody>
+      </table>
+    </div>
+  </section>
+<% end %>
 
 <% if @today_outcome_group %>
   <section class="dashboard-section" id="today-outcome-group">

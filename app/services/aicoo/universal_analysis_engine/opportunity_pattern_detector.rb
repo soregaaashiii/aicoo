@@ -15,6 +15,12 @@ module Aicoo
         engagement_signal
         funnel_drop
       ].freeze
+      QUALITY_ASSET_LABELS = {
+        "verified_listings" => "確認済み店舗情報",
+        "fresh_content" => "最新コンテンツ",
+        "measured_conversion_events" => "計測済みCVイベント",
+        "internal_links" => "内部リンク"
+      }.freeze
 
       def self.call(...)
         new(...).call
@@ -104,7 +110,8 @@ module Aicoo
         return unless signal.supply_score.to_d.positive?
         return unless signal.conversion_intent_score.to_d >= 1.1.to_d
 
-        issue_for(signal, "verification_gap", "#{target(signal)}の品質確認を進める", "CV意図がある需要に対して品質確認済み資産を増やす余地があります。", 15, "件", "品質資産#{profile.quality_assets.join('/')}がCV意図のある入口で重要です。")
+        labels = profile.quality_assets.map { |asset| QUALITY_ASSET_LABELS.fetch(asset.to_s, "品質確認済みデータ") }.uniq
+        issue_for(signal, "verification_gap", "#{target(signal)}の品質確認を進める", "CV意図がある需要に対して品質確認済み資産を増やす余地があります。", 15, "件", "#{labels.join('・')}を増やすことで、比較検討時に正確な情報を表示できます。")
       end
 
       def engagement_signal(signal)
@@ -184,7 +191,7 @@ module Aicoo
         when "high_impression_low_ctr" then "CTR +0.8pt、月間クリック +#{[ signal.impressions.to_i / 20, 10 ].max}"
         when "near_win_position" then "平均順位 +2位、クリック増加"
         when "high_traffic_low_conversion", "funnel_drop" then "CVイベント +#{[ signal.pageviews.to_i / 50, 2 ].max}/週"
-        when "verification_gap" then "品質確認済み資産 +15件、CVR改善"
+        when "verification_gap" then "確認済みデータ +15件、比較検討時の情報信頼性向上"
         else "期待利益 +#{signal.expected_value_yen.to_i}円"
         end
       end

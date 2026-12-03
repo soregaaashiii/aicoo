@@ -36,6 +36,7 @@ class ActionCandidatesController < ApplicationController
     @codex_prompt_draft = @action_candidate.codex_prompt_drafts.recent.first
     @execution_brief = Aicoo::ActionCandidateExecutionBrief.new(@action_candidate)
     @evidence_presenter = Aicoo::ActionCandidateEvidencePresenter.new(@action_candidate)
+    @shop_quality_verification_plan = Aicoo::ShopQualityVerificationPlan.for_candidate(@action_candidate)
     @opportunity = OpportunityDiscoveryItem.find_by(id: @action_candidate.metadata.to_h["opportunity_id"]) ||
       @action_candidate.opportunity_discovery_items.order(updated_at: :desc).first
     @opportunity_related_candidates = related_opportunity_candidates(@opportunity)
