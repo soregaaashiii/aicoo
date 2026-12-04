@@ -25,9 +25,12 @@ module Aicoo
 
       def universal_issues
         @universal_issues ||= begin
-          signals = Aicoo::UniversalAnalysisEngine::UniversalSignalExtractor.call(business:, today:)
-          Aicoo::UniversalAnalysisEngine::OpportunityPatternDetector.call(business:, signals:, today:)
+          Aicoo::UniversalAnalysisEngine::OpportunityPatternDetector.call(business:, signals: universal_signals, today:)
         end
+      end
+
+      def universal_signals
+        @universal_signals ||= Aicoo::UniversalAnalysisEngine::UniversalSignalExtractor.call(business:, today:)
       end
 
       def data_quality_gap_issue
@@ -548,13 +551,7 @@ module Aicoo
       end
 
       def demand_query
-        @demand_query ||= gsc_like_query
-      end
-
-      def gsc_like_query
-        return if recent_impressions < MIN_DEMAND_IMPRESSIONS
-
-        [ business.name, "比較" ].compact_blank.join(" ")
+        @demand_query ||= universal_signals.find { |signal| signal.source == "query" }&.query
       end
 
       def asset_exists_for?(query)
@@ -612,6 +609,7 @@ module Aicoo
 
       def creation_type_for_missing_page(query)
         return "data_shortage" if query.to_s.squish.blank?
+        return "search_intent_analysis" if ambiguous_branded_comparison_query?(query)
         return "new_article" if new_article_candidate_query?(query)
         return "new_article" if capability.has_articles
         return "new_lp" if capability.has_lp
@@ -670,6 +668,17 @@ module Aicoo
       end
 
       def task_for_missing_asset(query)
+        if ambiguous_branded_comparison_query?(query)
+          return {
+            title: "「#{query}」の検索意図と比較対象を確認する",
+            asset_label: "比較対象",
+            action_type: "opportunity_validation",
+            target_type: "search_query",
+            unit: "件",
+            hours: 0.5
+          }
+        end
+
         if capability.has_articles
           {
             title: "「#{query}」向けの新規記事候補を作成する",
@@ -698,6 +707,10 @@ module Aicoo
             hours: 1.5
           }
         end
+      end
+
+      def ambiguous_branded_comparison_query?(query)
+        query.to_s.squish == [ business.name, "比較" ].compact_blank.join(" ").squish
       end
 
       def top_page_count

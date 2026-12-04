@@ -124,8 +124,8 @@ module Aicoo
     attr_reader :opportunity, :profile
 
     def enumerate_candidates
-      return [ new_article_candidate ] if new_article_candidate_required?
       return [ search_intent_analysis_candidate ] if search_intent_analysis_required?
+      return [ new_article_candidate ] if new_article_candidate_required?
       return [ data_shortage_candidate ] if source_work_type == "data_shortage"
 
       profile.assets.flat_map do |asset|

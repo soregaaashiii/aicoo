@@ -78,6 +78,7 @@ class MetricActionCandidateGeneratorTest < ActiveSupport::TestCase
   end
 
   test "generic opportunity analyzer creates concrete low ctr opportunity" do
+    create_gsc_import([ "吸えログ 評判" ], page: nil)
     create_metric_series(default_impressions: 10, recent_impressions: 1_000, default_clicks: 0, recent_clicks: 5)
 
     result = MetricActionCandidateGenerator.new(business: @business, today: @today).call
@@ -88,7 +89,7 @@ class MetricActionCandidateGeneratorTest < ActiveSupport::TestCase
     assert_equal "business_analyzer", candidate.generation_source
     assert_includes candidate.metadata.dig("evidence", "source"), "gsc"
     assert_equal "high_impression_low_ctr", candidate.metadata.dig("evidence", "issue_type")
-    assert_equal "吸えログ 比較", candidate.metadata.dig("evidence", "query")
+    assert_equal "吸えログ 評判", candidate.metadata.dig("evidence", "query")
     assert_in_delta 0.005, candidate.metadata.dig("evidence", "current_value").to_d, 0.001
     assert_equal 0.03, candidate.metadata.dig("evidence", "benchmark_value")
     assert_equal "high_impression_low_ctr", candidate.metadata.fetch("opportunity_type")
@@ -104,7 +105,7 @@ class MetricActionCandidateGeneratorTest < ActiveSupport::TestCase
     assert_equal "new_article_candidate", candidate.action_type
     assert_equal "high_impression_low_ctr", candidate.metadata.dig("opportunity", "key")
     assert_equal "high_impression_low_ctr", candidate.metadata.dig("opportunity", "opportunity_type")
-    assert_equal "「吸えログ 比較」", candidate.metadata.dig("opportunity", "target", "label")
+    assert_equal "「吸えログ 評判」", candidate.metadata.dig("opportunity", "target", "label")
     assert_equal "content_creation", candidate.metadata.dig("opportunity", "execution_mode")
     assert_includes candidate.metadata.dig("opportunity", "supporting_metrics", "source"), "gsc"
     assert_equal candidate.title, candidate.metadata.dig("decision", "selected", "concrete_task")
@@ -123,6 +124,33 @@ class MetricActionCandidateGeneratorTest < ActiveSupport::TestCase
     assert_includes generated_memo, "## 実行手順"
     assert_no_match(/Codex実装指示|変更ファイル|本文案|現在 → 変更後|Codexへ渡す修正文|After（AI生成）/, generated_memo)
     assert_equal "Aicoo::BusinessAnalyzers::GenericOpportunityAnalyzer", candidate.metadata.fetch("analyzer")
+  end
+
+  test "aggregate metrics do not invent query-specific action candidates" do
+    create_metric_series(default_impressions: 20, recent_impressions: 50, default_clicks: 1, recent_clicks: 2)
+
+    signals = Aicoo::UniversalAnalysisEngine::UniversalSignalExtractor.call(business: @business, today: @today)
+    result = MetricActionCandidateGenerator.new(business: @business, today: @today).call
+
+    assert_empty signals.select { |signal| signal.source == "query" }
+    assert result.created.none? { |candidate| candidate.metadata.dig("evidence", "query") == "吸えログ 比較" }
+    assert result.created.none? { |candidate| candidate.title.include?("吸えログ 比較") }
+  end
+
+  test "ambiguous branded comparison query requires intent and comparison target confirmation" do
+    create_gsc_import([ "吸えログ 比較" ], page: nil)
+    create_metric_series(default_impressions: 10, recent_impressions: 1_000, default_clicks: 0, recent_clicks: 5)
+
+    result = MetricActionCandidateGenerator.new(business: @business, today: @today).call
+    matching = result.created.select { |record| record.metadata.dig("evidence", "query") == "吸えログ 比較" }
+    candidate = matching.first
+
+    assert candidate
+    assert_equal 1, matching.size
+    assert_equal "opportunity_validation", candidate.action_type
+    assert_equal "search_intent_analysis", candidate.metadata.dig("decision", "selected", "strategy_type")
+    assert_includes candidate.title, "検索意図と比較対象を確認"
+    assert_no_match(/新規記事候補/, candidate.title)
   end
 
   test "suelog site insights adapter creates many concrete ranked todos" do
@@ -195,6 +223,16 @@ class MetricActionCandidateGeneratorTest < ActiveSupport::TestCase
     assert result.created.none? { |candidate| candidate.generation_source == "serp" }
   end
 
+  test "suelog site insights does not invent fixed queries from aggregate metrics" do
+    @business.update!(project_key: "suelog", repository_name: "suelog")
+    create_metric_series(default_impressions: 20, recent_impressions: 50, default_clicks: 1, recent_clicks: 2)
+
+    result = Aicoo::Suelog::SiteInsightsAdapter.new(business: @business, today: @today, allow_legacy: true).call
+
+    assert_empty result.created
+    assert_includes result.skipped, "suelog_site_insights:no_items"
+  end
+
   test "suelog site insights keeps external gsc page as reference only" do
     @business.update!(project_key: "suelog", repository_name: "suelog")
     data_source = @business.data_sources.create!(source_type: "gsc", name: "Google Search Console")
@@ -222,7 +260,7 @@ class MetricActionCandidateGeneratorTest < ActiveSupport::TestCase
     assert_empty result.created
   end
 
-  test "suelog site insights creates new article candidate when matching page does not exist" do
+  test "suelog site insights validates an ambiguous branded comparison before creating an article" do
     @business.update!(project_key: "suelog", repository_name: "suelog")
     data_source = @business.data_sources.create!(source_type: "gsc", name: "Google Search Console")
     csv = CSV.generate(headers: true) do |rows|
@@ -248,26 +286,19 @@ class MetricActionCandidateGeneratorTest < ActiveSupport::TestCase
     candidate = result.created.first
 
     assert candidate
-    assert_equal "new_article_candidate", candidate.action_type
-    assert_equal "proposal", candidate.status
+    assert_equal "opportunity_validation", candidate.action_type
+    assert_equal "idea", candidate.status
     assert_equal false, candidate.metadata["page_exists"]
     assert_nil candidate.metadata["matched_page"]
     assert_equal "suelog-vs-tabelog", candidate.metadata["recommended_slug"]
-    assert_equal "new_article", candidate.metadata["creation_type"]
-    assert_equal "new_article", candidate.metadata["work_type"]
-    assert_includes candidate.title, "新規記事候補"
-    assert_nil candidate.execution_prompt
-    assert_equal "吸えログ 比較", candidate.metadata["search_query"]
-    assert_equal "比較したい", candidate.metadata["search_intent"]
-    assert_equal "吸えログと食べログを比較｜喫煙できる飲食店を探すならどっち？", candidate.metadata["recommended_title"]
-    assert_equal "suelog-vs-tabelog", candidate.metadata["recommended_url_slug"]
-    assert_includes candidate.metadata["article_summary"], "喫煙可能店舗検索"
-    assert_includes candidate.metadata["article_candidate"]["article_outline"].join(" "), "食べログとの違い"
-    assert_includes candidate.metadata["required_data"], "比較対象"
-    assert_no_match(/title\/meta改善|SEOタイトル\/meta descriptionを改善/, candidate.title)
-    assert_no_match(/title\/meta改善|SEOタイトル\/meta descriptionを改善/, candidate.execution_prompt.to_s)
+    assert_equal "search_intent_analysis", candidate.metadata["creation_type"]
+    assert_equal "search_intent_analysis", candidate.metadata["work_type"]
+    assert_includes candidate.title, "検索意図と対応ページ要件を確認"
+    assert_nil candidate.metadata["article_candidate"]
+    assert_nil candidate.metadata["search_query"]
+    assert_no_match(/新規記事候補|title\/meta改善|SEOタイトル\/meta descriptionを改善/, candidate.title)
     assert_includes candidate.evaluation_reason, "ページ判定=新規作成"
-    assert_includes candidate.evaluation_reason, "作業種別=new_article"
+    assert_includes candidate.evaluation_reason, "作業種別=search_intent_analysis"
   end
 
   test "suelog site insights improves existing owner page when matching page exists" do
@@ -553,7 +584,7 @@ class MetricActionCandidateGeneratorTest < ActiveSupport::TestCase
     result = MetricActionCandidateGenerator.new(business: @business, today: @today).call
     issue_keys = result.created.map { |candidate| candidate.metadata.fetch("issue_key") }
 
-    assert_includes issue_keys, "demand_without_supply"
+    assert_not_includes issue_keys, "demand_without_supply"
     assert_includes issue_keys, "high_traffic_low_conversion"
     assert_includes issue_keys, "supply_gap"
     result.created.each do |candidate|
@@ -593,7 +624,7 @@ class MetricActionCandidateGeneratorTest < ActiveSupport::TestCase
     end
   end
 
-  def create_gsc_import(queries)
+  def create_gsc_import(queries, page: :generated)
     data_source = @business.data_sources.create!(source_type: "gsc", name: "Google Search Console")
     csv = CSV.generate(headers: true) do |rows|
       rows << %w[query clicks impressions ctr position page]
@@ -604,7 +635,7 @@ class MetricActionCandidateGeneratorTest < ActiveSupport::TestCase
           200 + (index * 30),
           "0.01",
           8 + (index % 8),
-          "/articles/#{query.parameterize}"
+          page == :generated ? "/articles/#{query.parameterize}" : page
         ]
       end
     end

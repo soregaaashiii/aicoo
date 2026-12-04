@@ -150,37 +150,11 @@ module Aicoo
       end
 
       def query_rows
-        rows = []
-        rows.concat(gsc_query_rows)
-        rows.concat(metric_query_rows)
-        rows.compact_blank.uniq { |row| row[:query] }
+        gsc_query_rows.compact_blank.uniq { |row| row[:query] }
       end
 
       def gsc_query_rows
         latest_gsc_imports.flat_map { |data_import| rows_from_gsc_import(data_import) }
-      end
-
-      def metric_query_rows
-        return [] if recent_impressions.zero?
-
-        base_queries = [
-          [ business.name, "比較" ].compact_blank.join(" "),
-          "梅田 喫煙 居酒屋",
-          "梅田 喫煙 カフェ",
-          "難波 喫煙 居酒屋",
-          "東通り 居酒屋 喫煙可",
-          "曽根崎 バー 喫煙可能"
-        ]
-        base_queries.map do |query|
-          {
-            query:,
-            impressions: [ recent_impressions / base_queries.size, 10 ].max,
-            clicks: [ recent_clicks / base_queries.size, 0 ].max,
-            ctr_percent: recent_ctr_percent,
-            position: recent_position,
-            source: "business_metric_daily_fallback"
-          }
-        end
       end
 
       def build_item(row)
@@ -957,6 +931,7 @@ module Aicoo
       end
 
       def missing_page_work_type_for(query)
+        return "search_intent_analysis" if ambiguous_branded_comparison_query?(query)
         return "new_article" if new_article_candidate_query?(query)
         return "search_intent_analysis" if ambiguous_search_intent?(query)
 
@@ -965,6 +940,10 @@ module Aicoo
         return "new_category" if detect_area(text).present? || detect_genre(text).present?
 
         "new_article"
+      end
+
+      def ambiguous_branded_comparison_query?(query)
+        query.to_s.squish == [ business.name, "比較" ].compact_blank.join(" ").squish
       end
 
       def new_article_candidate_query?(query)

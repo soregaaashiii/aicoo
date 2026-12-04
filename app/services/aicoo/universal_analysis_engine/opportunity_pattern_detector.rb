@@ -4,6 +4,7 @@ module Aicoo
       Issue = Aicoo::BusinessAnalyzers::BaseAnalyzer::Issue
 
       PATTERNS = %w[
+        search_intent_analysis
         demand_without_supply
         high_impression_low_ctr
         near_win_position
@@ -42,6 +43,8 @@ module Aicoo
       attr_reader :business, :signals, :today, :profile
 
       def issues_for(signal)
+        return [ search_intent_analysis(signal) ] if ambiguous_branded_comparison_query?(signal)
+
         [
           demand_without_supply(signal),
           high_impression_low_ctr(signal),
@@ -56,7 +59,20 @@ module Aicoo
         ].compact
       end
 
+      def search_intent_analysis(signal)
+        issue_for(
+          signal,
+          "search_intent_analysis",
+          "「#{signal.query}」の検索意図と比較対象を確認する",
+          "検索語は確認できましたが、何との比較を求めているかはまだ確定していません。",
+          1,
+          "クエリ",
+          "GSCに「#{signal.query}」がありますが、比較対象と必要な受け皿ページを先に確認する必要があります。"
+        )
+      end
+
       def demand_without_supply(signal)
+        return unless query_signal?(signal)
         return unless signal.demand_score.to_d >= 120
         return unless signal.supply_score.to_d < 25
 
@@ -64,6 +80,7 @@ module Aicoo
       end
 
       def high_impression_low_ctr(signal)
+        return unless query_signal?(signal)
         return unless signal.impressions.to_i >= 100
         return unless signal.ctr.to_d < 0.02.to_d
 
@@ -71,6 +88,7 @@ module Aicoo
       end
 
       def near_win_position(signal)
+        return unless query_signal?(signal)
         return unless signal.position.to_d.between?(8, 20)
 
         issue_for(signal, "near_win_position", "#{target(signal)}の上位化余地を補強する", "検索順位が8〜20位で、少量の補強で上位化できる可能性があります。", 1, "ページ", "平均順位#{signal.position.round(1)}位で、内部リンク・冒頭改善・FAQ追加の余地があります。")
@@ -84,6 +102,7 @@ module Aicoo
       end
 
       def asset_missing(signal)
+        return unless query_signal?(signal)
         return unless signal.asset_match_score.to_d < 0.3.to_d
         return unless signal.demand_score.to_d >= 80
 
@@ -162,9 +181,19 @@ module Aicoo
           "evidence_sources" => signal.metadata.to_h["evidence_sources"],
           "supporting_signal" => signal.to_h,
           "business_capabilities" => profile.to_h,
+          "work_type" => ("search_intent_analysis" if pattern == "search_intent_analysis"),
+          "concrete_task" => ("「#{signal.query}」の検索意図と比較対象を確認する" if pattern == "search_intent_analysis"),
           "codex_eligible" => %w[high_traffic_low_conversion funnel_drop data_quality_gap].include?(pattern),
           "candidate_pages" => [ signal.page_path, signal.target_label ].compact_blank
         }.compact
+      end
+
+      def ambiguous_branded_comparison_query?(signal)
+        signal.query.to_s.squish == [ business.name, "比較" ].compact_blank.join(" ").squish
+      end
+
+      def query_signal?(signal)
+        signal.source == "query" && signal.query.present?
       end
 
       def target(signal)
@@ -182,12 +211,14 @@ module Aicoo
           "demand_without_supply" => "data_preparation",
           "supply_gap" => "data_preparation",
           "verification_gap" => "data_preparation",
-          "asset_missing" => "seo_article"
+          "asset_missing" => "seo_article",
+          "search_intent_analysis" => "opportunity_validation"
         }.fetch(pattern, "other")
       end
 
       def expected_effect_for(pattern, signal)
         case pattern
+        when "search_intent_analysis" then "比較対象と対応ページ要件を1件確定"
         when "high_impression_low_ctr" then "CTR +0.8pt、月間クリック +#{[ signal.impressions.to_i / 20, 10 ].max}"
         when "near_win_position" then "平均順位 +2位、クリック増加"
         when "high_traffic_low_conversion", "funnel_drop" then "CVイベント +#{[ signal.pageviews.to_i / 50, 2 ].max}/週"

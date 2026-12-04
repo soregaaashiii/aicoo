@@ -42,10 +42,11 @@ module Aicoo
       end
 
       def queries
-        gsc_queries = latest_gsc_imports.flat_map { |data_import| queries_from_gsc_import(data_import) }
-        metric_queries = impressions.positive? ? [ [ business.name, "比較" ].compact_blank.join(" ") ] : []
-
-        (gsc_queries + metric_queries).compact_blank.uniq.first(limit)
+        latest_gsc_imports
+          .flat_map { |data_import| queries_from_gsc_import(data_import) }
+          .compact_blank
+          .uniq
+          .first(limit)
       end
 
       def build_signal(query: nil, page_path: nil, target_label:, target_type:, source:)

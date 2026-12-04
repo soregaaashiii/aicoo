@@ -132,6 +132,26 @@ module Aicoo
       assert_operator decision.candidates.size, :>, 1
     end
 
+    test "search intent validation wins before a branded article candidate" do
+      decision = Aicoo::ActionDecisionEngine.call(
+        opportunity_for(
+          opportunity_type: "high_impression_low_ctr",
+          target: { "label" => "Generic Test Business 比較", "query" => "Generic Test Business 比較" },
+          issue_metadata: {
+            "work_type" => "search_intent_analysis",
+            "concrete_task" => "「Generic Test Business 比較」の検索意図と比較対象を確認する"
+          },
+          issue_action_type: "new_article_candidate"
+        )
+      )
+
+      assert decision.valid?
+      assert_equal "search_intent_analysis", decision.selected.strategy_type
+      assert_equal "owner_tasks", decision.selected.asset_type
+      assert_includes decision.concrete_task, "検索意図と比較対象を確認"
+      assert_no_match(/新規記事候補/, decision.concrete_task)
+    end
+
     test "verification gap carries concrete shops and individual execution units" do
       @business.update!(
         metadata: {
@@ -199,12 +219,13 @@ module Aicoo
       )
     end
 
-    def opportunity_for(opportunity_type:, target:, expected_value_yen: 20_000, expected_hours: 1.5, success_probability: 0.4, required_resources: {})
+    def opportunity_for(opportunity_type:, target:, expected_value_yen: 20_000, expected_hours: 1.5, success_probability: 0.4,
+                        required_resources: {}, issue_metadata: {}, issue_action_type: "seo_improvement")
       issue = Aicoo::BusinessAnalyzers::BaseAnalyzer::Issue.new(
         key: opportunity_type,
         title: "Analyzer intermediate result",
         description: "Intermediate analysis",
-        action_type: "seo_improvement",
+        action_type: issue_action_type,
         quantity: target["amount"] || 1,
         unit: "件",
         why: "データ上の改善余地があるため",
@@ -215,7 +236,7 @@ module Aicoo
         risk_reduction_score: 20,
         expected_hours:,
         confidence_score: 50,
-        metadata: { "opportunity_type" => opportunity_type, "target_identifier" => target["label"] }
+        metadata: { "opportunity_type" => opportunity_type, "target_identifier" => target["label"] }.merge(issue_metadata)
       )
 
       Aicoo::OpportunityEngine::Opportunity.new(
