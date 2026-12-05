@@ -236,7 +236,7 @@ module Aicoo
         generation_source: "business_analyzer",
         metadata: {
           "suelog_site_insights" => true,
-          "query" => "吸えログ 比較",
+          "article_candidate" => { "search_query" => "吸えログ 比較", "expected_pv" => 345 },
           "impressions" => 4_308,
           "expected_pv" => 345,
           "work_type" => "new_article"
@@ -262,7 +262,9 @@ module Aicoo
       )
       observed.update_columns(
         metadata: observed.metadata.to_h.merge(
-          "analyzer_evidence" => { "source" => [ "gsc" ], "query" => "吸えログ 比較", "impressions" => 25 }
+          "evidence" => observed.metadata.to_h.fetch("evidence", {}).merge(
+            "items" => [ { "source" => "gsc", "keyword" => "吸えログ 比較", "current_value" => 25 } ]
+          )
         )
       )
       observed.reload

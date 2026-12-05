@@ -96,22 +96,22 @@ module Aicoo
       resolved_business = business || candidate.business
       return false if resolved_business.blank?
 
-      query = first_present(
+      queries = [
         metadata["source_query"],
         metadata["query"],
         metadata["search_query"],
+        metadata.dig("article_candidate", "search_query"),
+        metadata.dig("analyzer_evidence", "query"),
         metadata.dig("evidence", "query"),
         metadata.dig("supporting_signal", "query")
-      )
-      return false unless normalize_query(query) == normalize_query("#{resolved_business.name} 比較")
+      ].compact_blank
+      branded_query = "#{resolved_business.name} 比較"
+      return false unless queries.any? { |query| normalize_query(query) == normalize_query(branded_query) }
 
-      !observed_gsc_demand?(query)
+      !observed_gsc_demand?(branded_query)
     end
 
     def observed_gsc_demand?(query)
-      direct_evidence = [ metadata["analyzer_evidence"], metadata["supporting_signal"] ].compact
-      return true if direct_evidence.any? { |evidence| query_specific_gsc_evidence?(evidence, query) }
-
       Array(metadata.dig("evidence", "items")).any? do |evidence|
         query_specific_gsc_evidence?(evidence, query)
       end
@@ -120,10 +120,10 @@ module Aicoo
     def query_specific_gsc_evidence?(raw_evidence, query)
       evidence = raw_evidence.to_h.deep_stringify_keys
       evidence_query = first_present(evidence["query"], evidence["search_query"], evidence["keyword"])
-      sources = Array(evidence["source"]) + Array(evidence["sources"])
+      source = evidence["source"].to_s
 
       normalize_query(evidence_query) == normalize_query(query) &&
-        sources.map(&:to_s).include?("gsc")
+        source == "gsc"
     end
 
     def article_action?

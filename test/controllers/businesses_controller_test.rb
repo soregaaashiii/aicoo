@@ -523,7 +523,7 @@ class BusinessesControllerTest < ActionDispatch::IntegrationTest
   test "access growth ranking shows a concrete target steps and completion check" do
     candidate = ActionCandidate.create!(
       business: @business,
-      title: "比較記事を作成する",
+      title: "梅田の喫煙カフェ記事を作成する",
       status: "proposal",
       action_type: "new_article_candidate",
       generation_source: "business_analyzer",
@@ -533,13 +533,13 @@ class BusinessesControllerTest < ActionDispatch::IntegrationTest
         "expected_pv" => 30,
         "evidence" => { "source" => [ "gsc" ], "current_value" => 18, "benchmark_value" => 1 },
         "article_candidate" => {
-          "search_query" => "吸えログ 比較",
+          "search_query" => "梅田 喫煙 カフェ",
           "expected_pv" => 30,
-          "search_intent" => "比較したい",
-          "recommended_title" => "吸えログと食べログを比較",
-          "recommended_url" => "/articles/suelog-comparison",
-          "article_outline" => [ "H1 吸えログと食べログを比較", "H2 機能の違い" ],
-          "required_data" => [ "比較対象", "内部リンク先" ]
+          "search_intent" => "喫煙できるカフェを探したい",
+          "recommended_title" => "梅田で喫煙できるカフェ",
+          "recommended_url" => "/articles/umeda-smoking-cafe",
+          "article_outline" => [ "H1 梅田で喫煙できるカフェ", "H2 エリア別の店舗" ],
+          "required_data" => [ "対象店舗", "内部リンク先" ]
         }
       }
     )
@@ -584,9 +584,9 @@ class BusinessesControllerTest < ActionDispatch::IntegrationTest
     assert_select "#business-action-candidates" do
       assert_select "a[href='#{action_candidate_path(candidate)}']", text: candidate.title
       assert_select "a[href='#{action_candidate_path(existing_article)}']", text: existing_article.title
-      assert_select "td[data-label='具体策']", text: /対象:.*検索語「吸えログ 比較」.*新規記事 \/articles\/suelog-comparison/m
-      assert_select "td[data-label='具体策'] li", text: /検索意図「比較したい」に答える記事/
-      assert_select "td[data-label='具体策'] li", text: /見出しに H1 吸えログと食べログを比較/
+      assert_select "td[data-label='具体策']", text: /対象:.*検索語「梅田 喫煙 カフェ」.*新規記事 \/articles\/umeda-smoking-cafe/m
+      assert_select "td[data-label='具体策'] li", text: /検索意図「喫煙できるカフェを探したい」に答える記事/
+      assert_select "td[data-label='具体策'] li", text: /見出しに H1 梅田で喫煙できるカフェ/
       assert_select "td[data-label='改善後・確認方法']", text: /未供給需要: 18件 → 1件.*公開を確認/m
     end
   end
