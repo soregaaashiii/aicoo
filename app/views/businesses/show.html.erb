@@ -1919,7 +1919,7 @@
   <div class="section-heading">
     <h2>行動候補</h2>
     <% if @action_candidate_ranking_mode == "access" %>
-      <p>GSC・GA4・送客実績をページ単位で統合し、期待利益と改善効果が高い未完了候補から表示しています。</p>
+      <p>GSC・GA4をページ単位で統合し、利益ではなくアクセス増加の可能性が高い未完了候補から表示しています。</p>
     <% else %>
       <p>この事業の全候補を、最終スコア順に表示しています。</p>
     <% end %>
@@ -1944,9 +1944,14 @@
           <th>行動タイトル</th>
           <th>具体策</th>
           <th>改善後・確認方法</th>
-          <th>期待利益</th>
-          <th>期待時給</th>
-          <th>最終スコア</th>
+          <% if @action_candidate_ranking_mode == "access" %>
+            <th>アクセス増加スコア</th>
+            <th>予測アクセス増</th>
+          <% else %>
+            <th>期待利益</th>
+            <th>期待時給</th>
+            <th>最終スコア</th>
+          <% end %>
           <th>状態</th>
         </tr>
       </thead>
@@ -1977,15 +1982,27 @@
               <%= access_plan ? access_plan.improvement_transition_label : presenter.improvement_transition_label %><br>
               <small class="muted"><%= access_plan ? access_plan.completion_label : presenter.verification_label %></small>
             </td>
-            <td class="number" data-label="期待利益"><%= number_to_currency(access_metrics ? access_metrics.expected_profit_yen : action_candidate.expected_profit_yen, unit: "¥", precision: 0) %></td>
-            <td class="number" data-label="期待時給"><%= number_to_currency(access_metrics ? access_metrics.expected_hourly_value_yen : action_candidate.expected_hourly_value_yen, unit: "¥", precision: 0) %></td>
-            <td class="number" data-label="最終スコア"><%= number_with_precision(access_metrics ? access_metrics.expected_improvement_score : action_candidate.final_score, precision: 1) %></td>
+            <% if access_metrics %>
+              <td class="number" data-label="アクセス増加スコア"><%= number_with_precision(access_metrics.access_growth_score, precision: 1) %></td>
+              <td class="number" data-label="予測アクセス増">
+                <% if access_metrics.expected_access_gain_unit.present? %>
+                  <%= number_with_precision(access_metrics.expected_access_gain, precision: 1, strip_insignificant_zeros: true) %>
+                  <%= access_metrics.expected_access_gain_unit %>
+                <% else %>
+                  算定不可
+                <% end %>
+              </td>
+            <% else %>
+              <td class="number" data-label="期待利益"><%= number_to_currency(action_candidate.expected_profit_yen, unit: "¥", precision: 0) %></td>
+              <td class="number" data-label="期待時給"><%= number_to_currency(action_candidate.expected_hourly_value_yen, unit: "¥", precision: 0) %></td>
+              <td class="number" data-label="最終スコア"><%= number_with_precision(action_candidate.final_score, precision: 1) %></td>
+            <% end %>
             <td data-label="状態"><span class="pill"><%= action_candidate.status %></span></td>
           </tr>
         <% end %>
         <% if @ranked_action_candidates.empty? %>
           <tr>
-            <td colspan="8">該当する行動候補はありません。</td>
+            <td colspan="<%= @action_candidate_ranking_mode == 'access' ? 7 : 8 %>">該当する行動候補はありません。</td>
           </tr>
         <% end %>
       </tbody>

@@ -465,7 +465,12 @@ class BusinessesControllerTest < ActionDispatch::IntegrationTest
       generation_source: "business_analyzer",
       final_score: 90,
       expected_hourly_value_yen: 20_000,
-      metadata: { "opportunity_type" => "high_impression_low_ctr" }
+      metadata: {
+        "opportunity_type" => "high_impression_low_ctr",
+        "access_growth_score" => 72,
+        "expected_access_gain" => 18,
+        "expected_access_gain_unit" => "クリック"
+      }
     )
     conversion_candidate = ActionCandidate.create!(
       business: @business,
@@ -487,6 +492,10 @@ class BusinessesControllerTest < ActionDispatch::IntegrationTest
       assert_select "a[href='#{action_candidate_path(access_candidate)}']", text: access_candidate.title
       assert_select "a[href='#{action_candidate_path(conversion_candidate)}']", count: 0
       assert_select "td[data-label='順位']", text: "1", minimum: 1
+      assert_select "th", text: "アクセス増加スコア"
+      assert_select "th", text: "予測アクセス増"
+      assert_select "th", text: "期待利益", count: 0
+      assert_select "th", text: "期待時給", count: 0
     end
   end
 

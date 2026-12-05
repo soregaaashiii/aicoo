@@ -39,7 +39,6 @@ module Aicoo
       parts = []
       parts << "GSC 表示#{state['impressions']}・CTR#{percentage(state['ctr'])}" if integrated_source_available?("gsc")
       parts << "GA4 PV#{state['pageviews']}・利用者#{state['active_users']}" if integrated_source_available?("ga4")
-      parts << "送客クリック#{state['shop_clicks']}" if integrated_source_available?("shop_click")
       parts.compact_blank.join(" / ").presence || "保存済み実績を統合して評価"
     end
 
@@ -48,9 +47,8 @@ module Aicoo
 
       expected = execution_brief.fetch("expected_result", {}).to_h
       parts = []
-      parts << "期待改善スコア #{expected['expected_improvement_score']}" if expected["expected_improvement_score"].present?
-      parts << "予測クリック増 #{expected['expected_click_gain']}" if expected["expected_click_gain"].present?
-      parts.join(" / ").presence || "改善後の実績を統合指標で確認"
+      parts << "予測アクセス増 #{expected['expected_click_gain']}クリック" if expected["expected_click_gain"].present?
+      parts.join(" / ").presence || "アクセス増加をGSC・GA4で確認"
     end
 
     private
@@ -87,8 +85,7 @@ module Aicoo
     def integrated_completion_label
       sources = {
         "gsc" => "GSC",
-        "ga4" => "GA4",
-        "shop_click" => "送客実績"
+        "ga4" => "GA4"
       }.filter_map { |source, label| label if integrated_source_available?(source) }
       period = execution_brief.dig("expected_result", "evaluation_period_days").presence || 28
       "#{period}日後に#{sources.join('・')}を変更前後で比較"

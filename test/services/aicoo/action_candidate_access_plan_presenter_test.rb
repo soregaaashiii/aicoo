@@ -121,9 +121,9 @@ module Aicoo
 
       assert_equal "梅田で喫煙できる居酒屋 / https://suelog.jp/articles/umeda-smoking", presenter.target_label
       assert_equal [ "実際の主要クエリに合わせてtitleとmeta descriptionを見直す。" ], presenter.steps
-      assert_equal "GSC 表示1200・CTR1.25% / GA4 PV400・利用者320 / 送客クリック45", presenter.current_state_label
-      assert_equal "期待改善スコア 42.5 / 予測クリック増 18", presenter.improvement_transition_label
-      assert_equal "28日後にGSC・GA4・送客実績を変更前後で比較", presenter.completion_label
+      assert_equal "GSC 表示1200・CTR1.25% / GA4 PV400・利用者320", presenter.current_state_label
+      assert_equal "予測アクセス増 18クリック", presenter.improvement_transition_label
+      assert_equal "28日後にGSC・GA4を変更前後で比較", presenter.completion_label
       refute_includes presenter.steps.join(" "), "吸えログ 比較"
     end
   end
