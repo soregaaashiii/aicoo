@@ -1919,7 +1919,7 @@
   <div class="section-heading">
     <h2>行動候補</h2>
     <% if @action_candidate_ranking_mode == "access" %>
-      <p>検索流入・PV・集客チャネルを改善する未完了候補を、最終スコア順に表示しています。</p>
+      <p>GSC・GA4・送客実績をページ単位で統合し、期待利益と改善効果が高い未完了候補から表示しています。</p>
     <% else %>
       <p>この事業の全候補を、最終スコア順に表示しています。</p>
     <% end %>
@@ -1954,6 +1954,7 @@
         <% @ranked_action_candidates.each_with_index do |action_candidate, index| %>
           <% presenter = @action_candidate_evidence_presenters.fetch(action_candidate) %>
           <% access_plan = @action_candidate_access_plan_presenters[action_candidate] %>
+          <% access_metrics = @action_candidate_access_metrics[action_candidate] %>
           <tr>
             <td class="number" data-label="順位"><strong><%= index + 1 %></strong></td>
             <td class="wide-text" data-label="行動タイトル">
@@ -1976,9 +1977,9 @@
               <%= presenter.improvement_transition_label %><br>
               <small class="muted"><%= access_plan ? access_plan.completion_label : presenter.verification_label %></small>
             </td>
-            <td class="number" data-label="期待利益"><%= number_to_currency(action_candidate.expected_profit_yen, unit: "¥", precision: 0) %></td>
-            <td class="number" data-label="期待時給"><%= action_candidate.expected_hourly_value_yen.present? ? number_to_currency(action_candidate.expected_hourly_value_yen, unit: "¥", precision: 0) : "-" %></td>
-            <td class="number" data-label="最終スコア"><%= number_with_precision(action_candidate.final_score, precision: 1) %></td>
+            <td class="number" data-label="期待利益"><%= number_to_currency(access_metrics ? access_metrics.expected_profit_yen : action_candidate.expected_profit_yen, unit: "¥", precision: 0) %></td>
+            <td class="number" data-label="期待時給"><%= number_to_currency(access_metrics ? access_metrics.expected_hourly_value_yen : action_candidate.expected_hourly_value_yen, unit: "¥", precision: 0) %></td>
+            <td class="number" data-label="最終スコア"><%= number_with_precision(access_metrics ? access_metrics.expected_improvement_score : action_candidate.final_score, precision: 1) %></td>
             <td data-label="状態"><span class="pill"><%= action_candidate.status %></span></td>
           </tr>
         <% end %>

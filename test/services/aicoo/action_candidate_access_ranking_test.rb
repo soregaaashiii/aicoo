@@ -1,4 +1,5 @@
 require "test_helper"
+require "ostruct"
 
 module Aicoo
   class ActionCandidateAccessRankingTest < ActiveSupport::TestCase
@@ -57,6 +58,58 @@ module Aicoo
       assert_equal [ 45.to_d, 40.to_d ], result.map(&:final_score)
     end
 
+    test "ranks integrated gsc and ga4 opportunities by grounded expected profit" do
+      lower = integrated_candidate(title: "低効果のCTA改善", snapshot_id: 901, expected_improvement_score: 12)
+      higher = integrated_candidate(title: "高効果のtitle改善", snapshot_id: 902, expected_improvement_score: 30)
+      profits = { lower.id => 20_000, higher.id => 80_000 }
+
+      with_singleton_stub(Aicoo::ArticleOpportunityExpectedProfit, :call, lambda { |record, context:|
+        assert_instance_of Aicoo::ArticleOpportunityExpectedProfit::Context, context
+        OpenStruct.new(expected_profit_yen: profits.fetch(record.id))
+      }) do
+        ranking = ActionCandidateAccessRanking.new(candidates: [ lower, higher ], business: @business)
+        result = ranking.call
+
+        assert_equal [ higher.id, lower.id ], result.map(&:id)
+        assert_equal 80_000.to_d, ranking.metrics_for(higher).expected_profit_yen
+        assert_equal Aicoo::ArticleOpportunityExpectedProfit::MODEL_NAME, ranking.metrics_for(higher).ranking_source
+      end
+    end
+
+    test "does not mix legacy article candidates when integrated candidates exist" do
+      integrated = integrated_candidate(title: "統合分析のtitle改善", snapshot_id: 903, expected_improvement_score: 25)
+      legacy = candidate(
+        title: "旧分析の記事候補",
+        action_type: "new_article_candidate",
+        final_score: 99,
+        generation_source: "business_analyzer",
+        metadata: { "analyzer" => "Aicoo::BusinessAnalyzers::GenericOpportunityAnalyzer", "source_query" => "梅田 喫煙" }
+      )
+
+      with_singleton_stub(Aicoo::ArticleOpportunityExpectedProfit, :call, ->(*) { OpenStruct.new(expected_profit_yen: 50_000) }) do
+        result = ActionCandidateAccessRanking.call(candidates: [ legacy, integrated ], business: @business)
+
+        assert_equal [ integrated.id ], result.map(&:id)
+      end
+    end
+
+    test "rejects a previously synthesized branded comparison article candidate" do
+      stale = candidate(
+        title: "「吸えログ 比較」向けの新規記事候補を作成する",
+        action_type: "new_article_candidate",
+        final_score: 100,
+        generation_source: "business_analyzer",
+        metadata: {
+          "analyzer" => "Aicoo::BusinessAnalyzers::GenericOpportunityAnalyzer",
+          "source_query" => "吸えログ 比較",
+          "evidence" => { "query" => "吸えログ 比較" }
+        }
+      )
+
+      assert_equal "synthetic_branded_comparison_query", Aicoo::ActionCandidateRankingGuard.rejection_reason(stale)
+      assert_empty ActionCandidateAccessRanking.call(candidates: [ stale ])
+    end
+
     private
 
     def candidate(title:, action_type:, final_score:, status: "proposal", expected_hourly_value_yen: 0,
@@ -76,6 +129,35 @@ module Aicoo
         status:
       )
       record.reload
+    end
+
+    def with_singleton_stub(klass, method_name, replacement)
+      original = klass.method(method_name)
+      klass.define_singleton_method(method_name) { |*args, **kwargs| replacement.call(*args, **kwargs) }
+      yield
+    ensure
+      klass.define_singleton_method(method_name) do |*args, **kwargs, &block|
+        original.call(*args, **kwargs, &block)
+      end
+    end
+
+    def integrated_candidate(title:, snapshot_id:, expected_improvement_score:)
+      candidate(
+        title:,
+        action_type: "article_update",
+        final_score: 0,
+        generation_source: "business_analyzer",
+        metadata: {
+          "value_model_name" => Aicoo::ArticleOpportunityAnalyzer::SnapshotRunner::MODEL_NAME,
+          "analysis_source" => "article_analytics_snapshot",
+          "snapshot_id" => snapshot_id,
+          "article_id" => snapshot_id,
+          "article_path" => "/articles/#{snapshot_id}",
+          "opportunity_type" => "ctr_improvement",
+          "expected_improvement_score" => expected_improvement_score,
+          "estimated_work_hours" => 0.5
+        }
+      )
     end
   end
 end

@@ -36,8 +36,8 @@ module Aicoo
     ].freeze
 
     class << self
-      def rejection_reason(candidate)
-        new(candidate).rejection_reason
+      def rejection_reason(candidate, business: nil)
+        new(candidate, business:).rejection_reason
       end
 
       def irrelevant_external_evidence?(candidate)
@@ -53,8 +53,9 @@ module Aicoo
       end
     end
 
-    def initialize(candidate)
+    def initialize(candidate, business: nil)
       @candidate = candidate
+      @business = business
       @metadata = candidate.metadata.to_h.deep_stringify_keys
     end
 
@@ -62,6 +63,7 @@ module Aicoo
       return "irrelevant_external_evidence" if irrelevant_external_evidence?
       return "action_type_url_mismatch" if action_type_url_mismatch?
       return "metric_name_used_as_url" if metric_url_mismatch?
+      return "synthetic_branded_comparison_query" if synthetic_branded_comparison_query?
 
       nil
     end
@@ -77,7 +79,7 @@ module Aicoo
 
     private
 
-    attr_reader :candidate, :metadata
+    attr_reader :candidate, :metadata, :business
 
     def action_type_url_mismatch?
       return false if article_action?
@@ -87,6 +89,22 @@ module Aicoo
 
     def metric_url_mismatch?
       target_values.any? { |value| self.class.metric_path?(value) }
+    end
+
+    def synthetic_branded_comparison_query?
+      return false unless article_action?
+      return false unless metadata["analyzer"].to_s == "Aicoo::BusinessAnalyzers::GenericOpportunityAnalyzer"
+      resolved_business = business || candidate.business
+      return false if resolved_business.blank?
+
+      query = first_present(
+        metadata["source_query"],
+        metadata["query"],
+        metadata["search_query"],
+        metadata.dig("evidence", "query"),
+        metadata.dig("supporting_signal", "query")
+      )
+      normalize_query(query) == normalize_query("#{resolved_business.name} 比較")
     end
 
     def article_action?
@@ -131,10 +149,10 @@ module Aicoo
 
     def all_urls
       text = [
-        candidate.title,
-        candidate.description,
-        candidate.execution_prompt,
-        candidate.evaluation_reason,
+        candidate_attribute(:title),
+        candidate_attribute(:description),
+        candidate_attribute(:execution_prompt),
+        candidate_attribute(:evaluation_reason),
         metadata
       ].join(" ")
       text.scan(%r{https?://[^\s"'<>)\]]+}).map { |url| url.delete_suffix("。").delete_suffix(",") }.uniq
@@ -147,12 +165,27 @@ module Aicoo
 
     def candidate_text
       @candidate_text ||= [
-        candidate.title,
-        candidate.description,
-        candidate.execution_prompt,
-        candidate.evaluation_reason,
+        candidate_attribute(:title),
+        candidate_attribute(:description),
+        candidate_attribute(:execution_prompt),
+        candidate_attribute(:evaluation_reason),
         metadata
       ].join(" ")
+    end
+
+    def candidate_attribute(name)
+      return candidate.public_send(name) unless candidate.respond_to?(:has_attribute?)
+      return unless candidate.has_attribute?(name)
+
+      candidate.public_send(name)
+    end
+
+    def first_present(*values)
+      values.find(&:present?)
+    end
+
+    def normalize_query(value)
+      value.to_s.unicode_normalize(:nfkc).downcase.gsub(/[[:space:]　]+/, " ").strip
     end
   end
 end

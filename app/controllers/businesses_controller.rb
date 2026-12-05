@@ -138,6 +138,7 @@ class BusinessesController < ApplicationController
                                     :metadata,
                                     :practicality_score,
                                     :success_probability,
+                                    :expected_hours,
                                     :expected_profit_yen,
                                     :expected_hourly_value_yen,
                                     :final_expected_value_yen,
@@ -150,7 +151,8 @@ class BusinessesController < ApplicationController
     end
     @action_candidate_ranking_mode = params[:action_candidate_ranking].presence_in(%w[overall access]) || "overall"
     @ranked_action_candidates = if @action_candidate_ranking_mode == "access"
-      Aicoo::ActionCandidateAccessRanking.call(candidates: @action_candidates)
+      @action_candidate_access_ranking = Aicoo::ActionCandidateAccessRanking.new(candidates: @action_candidates, business: @business)
+      @action_candidate_access_ranking.call
     else
       @action_candidates
     end
@@ -160,6 +162,13 @@ class BusinessesController < ApplicationController
           candidate,
           evidence_presenter: @action_candidate_evidence_presenters.fetch(candidate)
         )
+      end
+    else
+      {}
+    end
+    @action_candidate_access_metrics = if @action_candidate_access_ranking
+      @ranked_action_candidates.index_with do |candidate|
+        @action_candidate_access_ranking.metrics_for(candidate)
       end
     else
       {}

@@ -1,5 +1,12 @@
 module Aicoo
   class ActionCandidateAccessRanking
+    Metrics = Data.define(
+      :expected_profit_yen,
+      :expected_hourly_value_yen,
+      :expected_improvement_score,
+      :ranking_source
+    )
+
     ACCESS_ACTION_TYPES = %w[
       seo_article
       seo_improvement
@@ -34,21 +41,42 @@ module Aicoo
       pv_growth_signal
       ctr_improvement_signal
     ].freeze
-    def self.call(candidates:)
-      new(candidates:).call
+    def self.call(candidates:, business: nil)
+      new(candidates:, business:).call
     end
 
-    def initialize(candidates:)
+    def initialize(candidates:, business: nil)
       @candidates = candidates
+      @business = business
+      @metrics_by_candidate_id = {}
     end
 
     def call
-      candidates.select { |candidate| active?(candidate) && access_growth?(candidate) }
+      eligible = candidates.select do |candidate|
+        active?(candidate) &&
+          access_growth?(candidate) &&
+          Aicoo::ActionCandidateRankingGuard.rejection_reason(candidate, business:).blank?
+      end
+      integrated_business_ids = eligible.filter_map do |candidate|
+        candidate.business_id if integrated_article_opportunity?(candidate)
+      end.to_set
+      ranked = eligible.reject do |candidate|
+        superseded_legacy_article_candidate?(candidate, integrated_business_ids)
+      end
+
+      @article_profit_context = Aicoo::ArticleOpportunityExpectedProfit::Context.new(
+        ranked.select { |candidate| integrated_article_opportunity?(candidate) }
+      )
+      ranked.sort_by { |candidate| ranking_key(candidate) }
+    end
+
+    def metrics_for(candidate)
+      @metrics_by_candidate_id[candidate.id] ||= build_metrics(candidate)
     end
 
     private
 
-    attr_reader :candidates
+    attr_reader :candidates, :business
 
     def active?(candidate)
       !ActionCandidate::INACTIVE_STATUSES.include?(candidate.status)
@@ -69,5 +97,69 @@ module Aicoo
         metadata.dig("opportunity", "opportunity_type").presence
     end
 
+    def ranking_key(candidate)
+      metrics = metrics_for(candidate)
+      [
+        -metrics.expected_profit_yen.to_d,
+        -metrics.expected_improvement_score.to_d,
+        -candidate.final_score.to_d,
+        -metrics.expected_hourly_value_yen.to_d,
+        -candidate.id.to_i
+      ]
+    end
+
+    def build_metrics(candidate)
+      return saved_metrics(candidate) unless integrated_article_opportunity?(candidate)
+
+      attach_business(candidate)
+      profit = Aicoo::ArticleOpportunityExpectedProfit.call(candidate, context: @article_profit_context)
+      hours = candidate.metadata.to_h["estimated_work_hours"].to_d
+      Metrics.new(
+        profit.expected_profit_yen.to_d,
+        hours.positive? ? (profit.expected_profit_yen.to_d / hours).round : 0.to_d,
+        candidate.metadata.to_h["expected_improvement_score"].to_d,
+        Aicoo::ArticleOpportunityExpectedProfit::MODEL_NAME
+      )
+    rescue StandardError => e
+      Rails.logger.warn(
+        "[Aicoo::ActionCandidateAccessRanking] integrated valuation fallback " \
+          "candidate_id=#{candidate.id} #{e.class}: #{e.message}"
+      )
+      saved_metrics(candidate)
+    end
+
+    def saved_metrics(candidate)
+      Metrics.new(
+        candidate.expected_profit_yen.to_d,
+        candidate.expected_hourly_value_yen.to_d,
+        candidate.metadata.to_h["expected_improvement_score"].to_d,
+        "saved_action_candidate_score"
+      )
+    end
+
+    def attach_business(candidate)
+      return unless business && candidate.business_id == business.id
+
+      association = candidate.association(:business)
+      association.target = business
+      association.loaded!
+    end
+
+    def integrated_article_opportunity?(candidate)
+      metadata = candidate.metadata.to_h
+      metadata["value_model_name"].to_s == Aicoo::ArticleOpportunityAnalyzer::SnapshotRunner::MODEL_NAME &&
+        metadata["analysis_source"].to_s == "article_analytics_snapshot" &&
+        metadata["snapshot_id"].present? &&
+        metadata["expected_improvement_score"].present?
+    end
+
+    def superseded_legacy_article_candidate?(candidate, integrated_business_ids)
+      return false unless integrated_business_ids.include?(candidate.business_id)
+      return false unless Aicoo::ArticleAnalyzerRouting.article_action_type?(candidate.action_type)
+      return false if integrated_article_opportunity?(candidate)
+
+      candidate.generation_source.to_s.in?(Aicoo::ArticleAnalyzerRouting::LEGACY_GENERATION_SOURCES) ||
+        candidate.metadata.to_h["analyzer"].to_s.include?("BusinessAnalyzers")
+    end
   end
 end
