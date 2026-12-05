@@ -60,11 +60,13 @@ module Aicoo
       integrated = eligible.select do |candidate|
         integrated_article_opportunity?(candidate) && integrated_evidence_available?(candidate)
       end
-      ranked = integrated.any? ? latest_integrated_candidates(integrated) : eligible
+      using_integrated_ranking = integrated.any?
+      ranked = using_integrated_ranking ? latest_integrated_candidates(integrated) : eligible
 
       @article_profit_context = Aicoo::ArticleOpportunityExpectedProfit::Context.new(
         ranked.select { |candidate| integrated_article_opportunity?(candidate) }
       )
+      ranked = ranked.select { |candidate| metrics_for(candidate).expected_profit_yen.positive? } if using_integrated_ranking
       ranked.sort_by { |candidate| ranking_key(candidate) }
     end
 

@@ -136,6 +136,19 @@ module Aicoo
       end
     end
 
+    test "does not recommend an integrated action with non positive expected profit" do
+      profitable = integrated_candidate(title: "利益が見込める改善", snapshot_id: 908, expected_improvement_score: 20)
+      unprofitable = integrated_candidate(title: "費用超過の改善", snapshot_id: 909, expected_improvement_score: 80)
+
+      with_singleton_stub(Aicoo::ArticleOpportunityExpectedProfit, :call, lambda { |record, **|
+        OpenStruct.new(expected_profit_yen: record == profitable ? 10_000 : -1_000)
+      }) do
+        result = ActionCandidateAccessRanking.call(candidates: [ unprofitable, profitable ], business: @business)
+
+        assert_equal [ profitable.id ], result.map(&:id)
+      end
+    end
+
     test "rejects a previously synthesized branded comparison article candidate" do
       stale = candidate(
         title: "「吸えログ 比較」向けの新規記事候補を作成する",
