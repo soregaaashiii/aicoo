@@ -177,7 +177,8 @@ class BusinessesController < ApplicationController
       candidate.status.present? &&
         !candidate.status.in?(ActionCandidate::INACTIVE_STATUSES) &&
         candidate.action_type.present? &&
-        candidate.action_type != "data_preparation"
+        candidate.action_type != "data_preparation" &&
+        Aicoo::ActionCandidateRankingGuard.rejection_reason(candidate, business: @business).blank?
     end.first(10)
     @home_action_candidate_count = @action_candidates.count { |candidate| candidate.status.in?(%w[idea approved]) }
     @active_action_candidate_count = @action_candidates.count do |candidate|

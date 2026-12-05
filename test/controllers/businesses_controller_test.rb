@@ -490,6 +490,27 @@ class BusinessesControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "show does not promote a synthetic branded comparison article as an ai improvement" do
+    stale = ActionCandidate.create!(
+      business: @business,
+      title: "「吸えログ 比較」向けの新規記事候補を作成する",
+      status: "proposal",
+      action_type: "new_article_candidate",
+      generation_source: "business_analyzer",
+      final_score: 100,
+      metadata: {
+        "analyzer" => "Aicoo::BusinessAnalyzers::GenericOpportunityAnalyzer",
+        "source_query" => "吸えログ 比較",
+        "evidence" => { "query" => "吸えログ 比較" }
+      }
+    )
+
+    get business_url(@business)
+
+    assert_response :success
+    assert_select "#ai-improvement-proposals a[href='#{action_candidate_path(stale)}']", count: 0
+  end
+
   test "access growth ranking shows a concrete target steps and completion check" do
     candidate = ActionCandidate.create!(
       business: @business,
