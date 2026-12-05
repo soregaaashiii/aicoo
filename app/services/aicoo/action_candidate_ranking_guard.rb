@@ -105,22 +105,25 @@ module Aicoo
       )
       return false unless normalize_query(query) == normalize_query("#{resolved_business.name} 比較")
 
-      !observed_gsc_demand?
+      !observed_gsc_demand?(query)
     end
 
-    def observed_gsc_demand?
-      impression_values = [
-        metadata["impressions"],
-        metadata.dig("evidence", "impressions"),
-        metadata.dig("evidence", "gsc", "impressions"),
-        metadata.dig("execution_brief", "evidence", "gsc", "impressions")
-      ]
-      if metadata["source_metric"].to_s == "impressions"
-        impression_values << metadata["current_value"]
-        impression_values << metadata.dig("evidence", "current_value")
-      end
+    def observed_gsc_demand?(query)
+      direct_evidence = [ metadata["analyzer_evidence"], metadata["supporting_signal"] ].compact
+      return true if direct_evidence.any? { |evidence| query_specific_gsc_evidence?(evidence, query) }
 
-      impression_values.compact.any? { |value| value.to_d.positive? }
+      Array(metadata.dig("evidence", "items")).any? do |evidence|
+        query_specific_gsc_evidence?(evidence, query)
+      end
+    end
+
+    def query_specific_gsc_evidence?(raw_evidence, query)
+      evidence = raw_evidence.to_h.deep_stringify_keys
+      evidence_query = first_present(evidence["query"], evidence["search_query"], evidence["keyword"])
+      sources = Array(evidence["source"]) + Array(evidence["sources"])
+
+      normalize_query(evidence_query) == normalize_query(query) &&
+        sources.map(&:to_s).include?("gsc")
     end
 
     def article_action?

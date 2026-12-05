@@ -237,7 +237,7 @@ module Aicoo
         metadata: {
           "suelog_site_insights" => true,
           "query" => "吸えログ 比較",
-          "impressions" => 0,
+          "impressions" => 4_308,
           "expected_pv" => 345,
           "work_type" => "new_article"
         }
@@ -256,11 +256,16 @@ module Aicoo
         metadata: {
           "suelog_site_insights" => true,
           "query" => "吸えログ 比較",
-          "impressions" => 25,
           "expected_pv" => 20,
           "work_type" => "new_article"
         }
       )
+      observed.update_columns(
+        metadata: observed.metadata.to_h.merge(
+          "analyzer_evidence" => { "source" => [ "gsc" ], "query" => "吸えログ 比較", "impressions" => 25 }
+        )
+      )
+      observed.reload
 
       assert_nil Aicoo::ActionCandidateRankingGuard.rejection_reason(observed)
       assert_equal [ observed.id ], ActionCandidateAccessRanking.call(candidates: [ observed ], business: @business).map(&:id)
