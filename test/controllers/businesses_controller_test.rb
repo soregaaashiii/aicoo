@@ -530,12 +530,11 @@ class BusinessesControllerTest < ActionDispatch::IntegrationTest
       final_score: 90,
       metadata: {
         "source_metric" => "demand_without_supply",
-        "access_growth_score" => 75,
-        "expected_access_gain" => 30,
-        "expected_access_gain_unit" => "クリック",
+        "expected_pv" => 30,
         "evidence" => { "source" => [ "gsc" ], "current_value" => 18, "benchmark_value" => 1 },
         "article_candidate" => {
           "search_query" => "吸えログ 比較",
+          "expected_pv" => 30,
           "search_intent" => "比較したい",
           "recommended_title" => "吸えログと食べログを比較",
           "recommended_url" => "/articles/suelog-comparison",

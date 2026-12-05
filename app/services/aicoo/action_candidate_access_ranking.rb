@@ -142,6 +142,8 @@ module Aicoo
         metadata["expected_access_gain"],
         metadata["expected_click_gain"],
         metadata["potential_clicks"],
+        metadata["expected_pv"],
+        metadata.dig("article_candidate", "expected_pv"),
         metadata.dig("execution_brief", "expected_result", "expected_click_gain")
       )
       access_score = first_present(
@@ -153,9 +155,16 @@ module Aicoo
       Metrics.new(
         decimal(access_score),
         decimal(expected_gain),
-        expected_gain.present? ? (metadata["expected_access_gain_unit"].presence || "アクセス") : nil,
+        expected_gain.present? ? expected_access_gain_unit(metadata) : nil,
         "saved_access_signal"
       )
+    end
+
+    def expected_access_gain_unit(metadata)
+      return metadata["expected_access_gain_unit"] if metadata["expected_access_gain_unit"].present?
+      return "PV" if metadata["expected_pv"].present? || metadata.dig("article_candidate", "expected_pv").present?
+
+      "アクセス"
     end
 
     def access_metrics_present?(metrics)

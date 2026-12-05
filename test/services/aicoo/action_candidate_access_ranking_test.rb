@@ -116,15 +116,16 @@ module Aicoo
         metadata: {
           "analyzer" => "Aicoo::BusinessAnalyzers::GenericOpportunityAnalyzer",
           "source_query" => "梅田 喫煙 カフェ",
-          "access_growth_score" => 75,
-          "expected_access_gain" => 30,
-          "expected_access_gain_unit" => "クリック"
+          "article_candidate" => { "expected_pv" => 30 }
         }
       )
 
-      result = ActionCandidateAccessRanking.call(candidates: [ new_article, integrated ], business: @business)
+      ranking = ActionCandidateAccessRanking.new(candidates: [ new_article, integrated ], business: @business)
+      result = ranking.call
 
       assert_equal [ new_article.id, integrated.id ], result.map(&:id)
+      assert_equal 30.to_d, ranking.metrics_for(new_article).expected_access_gain
+      assert_equal "PV", ranking.metrics_for(new_article).expected_access_gain_unit
     end
 
     test "does not restore an ungrounded old article candidate when integrated candidates exist" do
