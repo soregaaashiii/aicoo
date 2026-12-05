@@ -6,6 +6,8 @@ module Aicoo
     end
 
     def target_label
+      return integrated_target_label if integrated_article_opportunity?
+
       parts = []
       parts << "検索語「#{search_query}」" if search_query.present?
       parts << "新規記事 #{recommended_url}" if article_candidate? && recommended_url.present?
@@ -15,15 +17,40 @@ module Aicoo
     end
 
     def steps(limit: 3)
+      return integrated_steps.first(limit) if integrated_article_opportunity?
+
       source = article_candidate? ? article_steps : existing_steps
       source.compact_blank.uniq.first(limit)
     end
 
     def completion_label
+      return integrated_completion_label if integrated_article_opportunity?
+
       check = evidence_presenter.verification_label
       return check unless article_candidate? && recommended_url.present?
 
       "#{recommended_url}の公開を確認し、#{check}"
+    end
+
+    def current_state_label
+      return evidence_presenter.current_state_label unless integrated_article_opportunity?
+
+      state = execution_brief.fetch("current_state", {}).to_h
+      parts = []
+      parts << "GSC 表示#{state['impressions']}・CTR#{percentage(state['ctr'])}" if integrated_source_available?("gsc")
+      parts << "GA4 PV#{state['pageviews']}・利用者#{state['active_users']}" if integrated_source_available?("ga4")
+      parts << "送客クリック#{state['shop_clicks']}" if integrated_source_available?("shop_click")
+      parts.compact_blank.join(" / ").presence || "保存済み実績を統合して評価"
+    end
+
+    def improvement_transition_label
+      return evidence_presenter.improvement_transition_label unless integrated_article_opportunity?
+
+      expected = execution_brief.fetch("expected_result", {}).to_h
+      parts = []
+      parts << "期待改善スコア #{expected['expected_improvement_score']}" if expected["expected_improvement_score"].present?
+      parts << "予測クリック増 #{expected['expected_click_gain']}" if expected["expected_click_gain"].present?
+      parts.join(" / ").presence || "改善後の実績を統合指標で確認"
     end
 
     private
@@ -32,6 +59,49 @@ module Aicoo
 
     def metadata
       @metadata ||= Aicoo::RequestQueryContext.normalized_metadata(action_candidate)
+    end
+
+    def integrated_article_opportunity?
+      metadata["value_model_name"].to_s == Aicoo::ArticleOpportunityAnalyzer::SnapshotRunner::MODEL_NAME &&
+        metadata["analysis_source"].to_s == "article_analytics_snapshot"
+    end
+
+    def execution_brief
+      @execution_brief ||= metadata.fetch("execution_brief", {}).to_h.deep_stringify_keys
+    end
+
+    def integrated_target_label
+      target = execution_brief.fetch("target", {}).to_h
+      title = target["article_title"].presence || action_candidate.title
+      path = target["target_url"].presence || target["article_path"].presence || metadata["article_path"].presence
+      [ title, path ].compact_blank.join(" / ")
+    end
+
+    def integrated_steps
+      instructions = Array(execution_brief["recommended_changes"]).filter_map do |change|
+        change.to_h["instruction"].presence
+      end
+      instructions.presence || [ "#{integrated_target_label}の保存済み実績を確認する", action_candidate.title ]
+    end
+
+    def integrated_completion_label
+      sources = {
+        "gsc" => "GSC",
+        "ga4" => "GA4",
+        "shop_click" => "送客実績"
+      }.filter_map { |source, label| label if integrated_source_available?(source) }
+      period = execution_brief.dig("expected_result", "evaluation_period_days").presence || 28
+      "#{period}日後に#{sources.join('・')}を変更前後で比較"
+    end
+
+    def integrated_source_available?(source)
+      execution_brief.dig("evidence", source, "available") == true
+    end
+
+    def percentage(value)
+      return "-" if value.blank?
+
+      "#{(value.to_d * 100).round(2)}%"
     end
 
     def article_candidate

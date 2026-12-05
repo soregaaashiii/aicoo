@@ -74,5 +74,57 @@ module Aicoo
       assert_equal "対象ページまたは検索語を1件特定する", presenter.steps.first
       assert_includes presenter.steps, "既存ページのSEOを改善する"
     end
+
+    test "uses the integrated snapshot target and recommendations without legacy query expansion" do
+      candidate = ActionCandidate.new(
+        title: "梅田の記事のtitleを改善する",
+        action_type: "article_update",
+        metadata: {
+          "value_model_name" => Aicoo::ArticleOpportunityAnalyzer::SnapshotRunner::MODEL_NAME,
+          "analysis_source" => "article_analytics_snapshot",
+          "article_path" => "/articles/umeda-smoking",
+          "execution_brief" => {
+            "target" => {
+              "article_title" => "梅田で喫煙できる居酒屋",
+              "article_path" => "/articles/umeda-smoking",
+              "target_url" => "https://suelog.jp/articles/umeda-smoking"
+            },
+            "current_state" => {
+              "impressions" => 1200,
+              "ctr" => 0.0125,
+              "pageviews" => 400,
+              "active_users" => 320,
+              "shop_clicks" => 45
+            },
+            "evidence" => {
+              "gsc" => { "available" => true },
+              "ga4" => { "available" => true },
+              "shop_click" => { "available" => true }
+            },
+            "recommended_changes" => [
+              { "instruction" => "実際の主要クエリに合わせてtitleとmeta descriptionを見直す。" }
+            ],
+            "expected_result" => {
+              "expected_improvement_score" => 42.5,
+              "expected_click_gain" => 18,
+              "evaluation_period_days" => 28
+            }
+          },
+          "action_expansion" => {
+            "execution_steps" => [ "対象KW 吸えログ 比較 の検索意図を確認する" ]
+          }
+        }
+      )
+      evidence = ActionCandidateEvidencePresenter.new(candidate)
+
+      presenter = ActionCandidateAccessPlanPresenter.new(candidate, evidence_presenter: evidence)
+
+      assert_equal "梅田で喫煙できる居酒屋 / https://suelog.jp/articles/umeda-smoking", presenter.target_label
+      assert_equal [ "実際の主要クエリに合わせてtitleとmeta descriptionを見直す。" ], presenter.steps
+      assert_equal "GSC 表示1200・CTR1.25% / GA4 PV400・利用者320 / 送客クリック45", presenter.current_state_label
+      assert_equal "期待改善スコア 42.5 / 予測クリック増 18", presenter.improvement_transition_label
+      assert_equal "28日後にGSC・GA4・送客実績を変更前後で比較", presenter.completion_label
+      refute_includes presenter.steps.join(" "), "吸えログ 比較"
+    end
   end
 end

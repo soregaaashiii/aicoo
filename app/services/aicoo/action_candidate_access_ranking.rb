@@ -57,12 +57,10 @@ module Aicoo
           access_growth?(candidate) &&
           Aicoo::ActionCandidateRankingGuard.rejection_reason(candidate, business:).blank?
       end
-      integrated_business_ids = eligible.filter_map do |candidate|
-        candidate.business_id if integrated_article_opportunity?(candidate)
-      end.to_set
-      ranked = eligible.reject do |candidate|
-        superseded_legacy_article_candidate?(candidate, integrated_business_ids)
+      integrated = eligible.select do |candidate|
+        integrated_article_opportunity?(candidate) && integrated_evidence_available?(candidate)
       end
+      ranked = integrated.any? ? latest_integrated_candidates(integrated) : eligible
 
       @article_profit_context = Aicoo::ArticleOpportunityExpectedProfit::Context.new(
         ranked.select { |candidate| integrated_article_opportunity?(candidate) }
@@ -153,13 +151,30 @@ module Aicoo
         metadata["expected_improvement_score"].present?
     end
 
-    def superseded_legacy_article_candidate?(candidate, integrated_business_ids)
-      return false unless integrated_business_ids.include?(candidate.business_id)
-      return false unless Aicoo::ArticleAnalyzerRouting.article_action_type?(candidate.action_type)
-      return false if integrated_article_opportunity?(candidate)
+    def integrated_evidence_available?(candidate)
+      metadata = candidate.metadata.to_h
+      evidence = metadata.dig("execution_brief", "evidence").presence || metadata["evidence"]
+      evidence = evidence.to_h
 
-      candidate.generation_source.to_s.in?(Aicoo::ArticleAnalyzerRouting::LEGACY_GENERATION_SOURCES) ||
-        candidate.metadata.to_h["analyzer"].to_s.include?("BusinessAnalyzers")
+      %w[gsc ga4 shop_click].any? { |source| evidence.dig(source, "available") == true }
+    end
+
+    def latest_integrated_candidates(candidates)
+      candidates
+        .group_by { |candidate| integrated_candidate_key(candidate) }
+        .values
+        .map do |duplicates|
+          duplicates.max_by do |candidate|
+            metadata = candidate.metadata.to_h
+            [ metadata["snapshot_id"].to_i, candidate.id.to_i ]
+          end
+        end
+    end
+
+    def integrated_candidate_key(candidate)
+      metadata = candidate.metadata.to_h
+      target = metadata["article_id"].presence || metadata["article_path"].presence || candidate.id
+      [ candidate.business_id, target.to_s, metadata["opportunity_type"].to_s ]
     end
   end
 end

@@ -93,6 +93,49 @@ module Aicoo
       end
     end
 
+    test "uses only evidence backed integrated candidates when integrated analysis exists" do
+      integrated = integrated_candidate(title: "GA4とGSCに基づく改善", snapshot_id: 904, expected_improvement_score: 25)
+      unsupported = integrated_candidate(
+        title: "実データのない改善",
+        snapshot_id: 905,
+        expected_improvement_score: 99,
+        evidence_available: false
+      )
+      generic = candidate(
+        title: "集計値から作られた供給不足候補",
+        action_type: "data_preparation",
+        final_score: 999,
+        metadata: { "opportunity_type" => "supply_gap" }
+      )
+
+      with_singleton_stub(Aicoo::ArticleOpportunityExpectedProfit, :call, ->(*) { OpenStruct.new(expected_profit_yen: 50_000) }) do
+        result = ActionCandidateAccessRanking.call(candidates: [ generic, unsupported, integrated ], business: @business)
+
+        assert_equal [ integrated.id ], result.map(&:id)
+      end
+    end
+
+    test "keeps the latest snapshot for the same article opportunity" do
+      older = integrated_candidate(
+        title: "同じ記事の古い改善",
+        snapshot_id: 906,
+        expected_improvement_score: 20,
+        article_id: 77
+      )
+      latest = integrated_candidate(
+        title: "同じ記事の最新改善",
+        snapshot_id: 907,
+        expected_improvement_score: 21,
+        article_id: 77
+      )
+
+      with_singleton_stub(Aicoo::ArticleOpportunityExpectedProfit, :call, ->(*) { OpenStruct.new(expected_profit_yen: 50_000) }) do
+        result = ActionCandidateAccessRanking.call(candidates: [ older, latest ], business: @business)
+
+        assert_equal [ latest.id ], result.map(&:id)
+      end
+    end
+
     test "rejects a previously synthesized branded comparison article candidate" do
       stale = candidate(
         title: "「吸えログ 比較」向けの新規記事候補を作成する",
@@ -141,7 +184,7 @@ module Aicoo
       end
     end
 
-    def integrated_candidate(title:, snapshot_id:, expected_improvement_score:)
+    def integrated_candidate(title:, snapshot_id:, expected_improvement_score:, article_id: snapshot_id, evidence_available: true)
       candidate(
         title:,
         action_type: "article_update",
@@ -151,11 +194,18 @@ module Aicoo
           "value_model_name" => Aicoo::ArticleOpportunityAnalyzer::SnapshotRunner::MODEL_NAME,
           "analysis_source" => "article_analytics_snapshot",
           "snapshot_id" => snapshot_id,
-          "article_id" => snapshot_id,
-          "article_path" => "/articles/#{snapshot_id}",
+          "article_id" => article_id,
+          "article_path" => "/articles/#{article_id}",
           "opportunity_type" => "ctr_improvement",
           "expected_improvement_score" => expected_improvement_score,
-          "estimated_work_hours" => 0.5
+          "estimated_work_hours" => 0.5,
+          "execution_brief" => {
+            "evidence" => {
+              "gsc" => { "available" => evidence_available },
+              "ga4" => { "available" => evidence_available },
+              "shop_click" => { "available" => evidence_available }
+            }
+          }
         }
       )
     end
