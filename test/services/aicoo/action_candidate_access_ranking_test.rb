@@ -228,6 +228,44 @@ module Aicoo
       assert_empty ActionCandidateAccessRanking.call(candidates: [ stale ])
     end
 
+    test "rejects a saved branded comparison article without observed gsc demand" do
+      stale = candidate(
+        title: "「吸えログ 比較」向けの新規記事候補を作成する",
+        action_type: "new_article_candidate",
+        final_score: 100,
+        generation_source: "business_analyzer",
+        metadata: {
+          "suelog_site_insights" => true,
+          "query" => "吸えログ 比較",
+          "impressions" => 0,
+          "expected_pv" => 345,
+          "work_type" => "new_article"
+        }
+      )
+
+      assert_equal "synthetic_branded_comparison_query", Aicoo::ActionCandidateRankingGuard.rejection_reason(stale)
+      assert_empty ActionCandidateAccessRanking.call(candidates: [ stale ], business: @business)
+    end
+
+    test "keeps a branded comparison article when gsc demand is observed" do
+      observed = candidate(
+        title: "「吸えログ 比較」向けの新規記事候補を作成する",
+        action_type: "new_article_candidate",
+        final_score: 100,
+        generation_source: "business_analyzer",
+        metadata: {
+          "suelog_site_insights" => true,
+          "query" => "吸えログ 比較",
+          "impressions" => 25,
+          "expected_pv" => 20,
+          "work_type" => "new_article"
+        }
+      )
+
+      assert_nil Aicoo::ActionCandidateRankingGuard.rejection_reason(observed)
+      assert_equal [ observed.id ], ActionCandidateAccessRanking.call(candidates: [ observed ], business: @business).map(&:id)
+    end
+
     private
 
     def candidate(title:, action_type:, final_score:, status: "proposal", expected_hourly_value_yen: 0,

@@ -93,7 +93,6 @@ module Aicoo
 
     def synthetic_branded_comparison_query?
       return false unless article_action?
-      return false unless metadata["analyzer"].to_s == "Aicoo::BusinessAnalyzers::GenericOpportunityAnalyzer"
       resolved_business = business || candidate.business
       return false if resolved_business.blank?
 
@@ -104,7 +103,24 @@ module Aicoo
         metadata.dig("evidence", "query"),
         metadata.dig("supporting_signal", "query")
       )
-      normalize_query(query) == normalize_query("#{resolved_business.name} 比較")
+      return false unless normalize_query(query) == normalize_query("#{resolved_business.name} 比較")
+
+      !observed_gsc_demand?
+    end
+
+    def observed_gsc_demand?
+      impression_values = [
+        metadata["impressions"],
+        metadata.dig("evidence", "impressions"),
+        metadata.dig("evidence", "gsc", "impressions"),
+        metadata.dig("execution_brief", "evidence", "gsc", "impressions")
+      ]
+      if metadata["source_metric"].to_s == "impressions"
+        impression_values << metadata["current_value"]
+        impression_values << metadata.dig("evidence", "current_value")
+      end
+
+      impression_values.compact.any? { |value| value.to_d.positive? }
     end
 
     def article_action?
