@@ -490,6 +490,50 @@ class BusinessesControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "access growth ranking shows a concrete target steps and completion check" do
+    candidate = ActionCandidate.create!(
+      business: @business,
+      title: "比較記事を作成する",
+      status: "proposal",
+      action_type: "new_article_candidate",
+      generation_source: "business_analyzer",
+      final_score: 90,
+      metadata: {
+        "source_metric" => "demand_without_supply",
+        "evidence" => { "source" => [ "gsc" ], "current_value" => 18, "benchmark_value" => 1 },
+        "article_candidate" => {
+          "search_query" => "吸えログ 比較",
+          "search_intent" => "比較したい",
+          "recommended_title" => "吸えログと食べログを比較",
+          "recommended_url" => "/articles/suelog-comparison",
+          "article_outline" => [ "H1 吸えログと食べログを比較", "H2 機能の違い" ],
+          "required_data" => [ "比較対象", "内部リンク先" ]
+        }
+      }
+    )
+
+    candidate.update_column(
+      :metadata,
+      candidate.metadata.merge(
+        "evidence" => { "source" => [ "gsc" ], "current_value" => 18, "benchmark_value" => 1 }
+      )
+    )
+    candidate.reload
+    assert_equal "demand_without_supply", candidate.metadata["source_metric"]
+    assert_equal 18, candidate.metadata.dig("evidence", "current_value")
+
+    get business_url(@business, action_candidate_ranking: "access")
+
+    assert_response :success
+    assert_select "#business-action-candidates" do
+      assert_select "a[href='#{action_candidate_path(candidate)}']", text: candidate.title
+      assert_select "td[data-label='具体策']", text: /対象:.*検索語「吸えログ 比較」.*新規記事 \/articles\/suelog-comparison/m
+      assert_select "td[data-label='具体策'] li", text: /検索意図「比較したい」に答える記事/
+      assert_select "td[data-label='具体策'] li", text: /見出しに H1 吸えログと食べログを比較/
+      assert_select "td[data-label='改善後・確認方法']", text: /未供給需要: 18件 → 1件.*公開を確認/m
+    end
+  end
+
   test "show keeps the overall action candidate ranking as the default" do
     candidate = ActionCandidate.create!(
       business: @business,

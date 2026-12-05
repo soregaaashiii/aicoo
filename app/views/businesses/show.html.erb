@@ -1953,16 +1953,28 @@
       <tbody>
         <% @ranked_action_candidates.each_with_index do |action_candidate, index| %>
           <% presenter = @action_candidate_evidence_presenters.fetch(action_candidate) %>
+          <% access_plan = @action_candidate_access_plan_presenters[action_candidate] %>
           <tr>
             <td class="number" data-label="順位"><strong><%= index + 1 %></strong></td>
             <td class="wide-text" data-label="行動タイトル">
               <strong><%= link_to action_candidate.title, action_candidate %></strong><br>
               <small class="muted">現状: <%= presenter.current_state_label %></small>
             </td>
-            <td class="wide-text" data-label="具体策"><%= presenter.improvement_steps.join(" / ") %></td>
+            <td class="wide-text" data-label="具体策">
+              <% if access_plan %>
+                <strong>対象:</strong> <%= access_plan.target_label %>
+                <ol class="compact-list">
+                  <% access_plan.steps.each do |step| %>
+                    <li><%= step %></li>
+                  <% end %>
+                </ol>
+              <% else %>
+                <%= presenter.improvement_steps.join(" / ") %>
+              <% end %>
+            </td>
             <td class="wide-text" data-label="改善後・確認方法">
               <%= presenter.improvement_transition_label %><br>
-              <small class="muted"><%= presenter.verification_label %></small>
+              <small class="muted"><%= access_plan ? access_plan.completion_label : presenter.verification_label %></small>
             </td>
             <td class="number" data-label="期待利益"><%= number_to_currency(action_candidate.expected_profit_yen, unit: "¥", precision: 0) %></td>
             <td class="number" data-label="期待時給"><%= action_candidate.expected_hourly_value_yen.present? ? number_to_currency(action_candidate.expected_hourly_value_yen, unit: "¥", precision: 0) : "-" %></td>

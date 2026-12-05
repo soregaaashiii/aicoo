@@ -154,6 +154,16 @@ class BusinessesController < ApplicationController
     else
       @action_candidates
     end
+    @action_candidate_access_plan_presenters = if @action_candidate_ranking_mode == "access"
+      @ranked_action_candidates.index_with do |candidate|
+        Aicoo::ActionCandidateAccessPlanPresenter.new(
+          candidate,
+          evidence_presenter: @action_candidate_evidence_presenters.fetch(candidate)
+        )
+      end
+    else
+      {}
+    end
     @ai_improvement_action_candidates = @action_candidates.select do |candidate|
       candidate.status.present? &&
         !candidate.status.in?(ActionCandidate::INACTIVE_STATUSES) &&
