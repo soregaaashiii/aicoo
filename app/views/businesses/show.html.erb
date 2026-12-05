@@ -1915,16 +1915,32 @@
   </div>
 </section>
 
-<section class="dashboard-section">
+<section class="dashboard-section" id="business-action-candidates">
   <div class="section-heading">
     <h2>行動候補</h2>
-    <p>この事業フォルダに属する ActionCandidate です。</p>
+    <% if @action_candidate_ranking_mode == "access" %>
+      <p>検索流入・PV・集客チャネルを改善する未完了候補を、最終スコア順に表示しています。</p>
+    <% else %>
+      <p>この事業の全候補を、最終スコア順に表示しています。</p>
+    <% end %>
   </div>
+
+  <nav class="aicoo-sub-tabs" aria-label="行動候補ランキング">
+    <%= link_to "総合ランキング",
+                business_path(@business, action_candidate_ranking: "overall", anchor: "business-action-candidates"),
+                class: "aicoo-sub-tab#{' active' if @action_candidate_ranking_mode == 'overall'}",
+                aria: (@action_candidate_ranking_mode == "overall" ? { current: "page" } : nil) %>
+    <%= link_to "アクセスを増やす",
+                business_path(@business, action_candidate_ranking: "access", anchor: "business-action-candidates"),
+                class: "aicoo-sub-tab#{' active' if @action_candidate_ranking_mode == 'access'}",
+                aria: (@action_candidate_ranking_mode == "access" ? { current: "page" } : nil) %>
+  </nav>
 
   <div class="table-wrap">
     <table class="action-candidate-table">
       <thead>
         <tr>
+          <th>順位</th>
           <th>行動タイトル</th>
           <th>具体策</th>
           <th>改善後・確認方法</th>
@@ -1935,9 +1951,10 @@
         </tr>
       </thead>
       <tbody>
-        <% @action_candidates.each do |action_candidate| %>
+        <% @ranked_action_candidates.each_with_index do |action_candidate, index| %>
           <% presenter = @action_candidate_evidence_presenters.fetch(action_candidate) %>
           <tr>
+            <td class="number" data-label="順位"><strong><%= index + 1 %></strong></td>
             <td class="wide-text" data-label="行動タイトル">
               <strong><%= link_to action_candidate.title, action_candidate %></strong><br>
               <small class="muted">現状: <%= presenter.current_state_label %></small>
@@ -1951,6 +1968,11 @@
             <td class="number" data-label="期待時給"><%= action_candidate.expected_hourly_value_yen.present? ? number_to_currency(action_candidate.expected_hourly_value_yen, unit: "¥", precision: 0) : "-" %></td>
             <td class="number" data-label="最終スコア"><%= number_with_precision(action_candidate.final_score, precision: 1) %></td>
             <td data-label="状態"><span class="pill"><%= action_candidate.status %></span></td>
+          </tr>
+        <% end %>
+        <% if @ranked_action_candidates.empty? %>
+          <tr>
+            <td colspan="8">該当する行動候補はありません。</td>
           </tr>
         <% end %>
       </tbody>

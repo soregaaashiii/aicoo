@@ -148,6 +148,12 @@ class BusinessesController < ApplicationController
     @action_candidate_evidence_presenters = @action_candidates.index_with do |candidate|
       Aicoo::ActionCandidateEvidencePresenter.new(candidate)
     end
+    @action_candidate_ranking_mode = params[:action_candidate_ranking].presence_in(%w[overall access]) || "overall"
+    @ranked_action_candidates = if @action_candidate_ranking_mode == "access"
+      Aicoo::ActionCandidateAccessRanking.call(candidates: @action_candidates)
+    else
+      @action_candidates
+    end
     @ai_improvement_action_candidates = @action_candidates.select do |candidate|
       candidate.status.present? &&
         !candidate.status.in?(ActionCandidate::INACTIVE_STATUSES) &&

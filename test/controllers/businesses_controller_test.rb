@@ -456,6 +456,59 @@ class BusinessesControllerTest < ActionDispatch::IntegrationTest
     assert_includes response.body, "GSCのCTRを実行前後で比較"
   end
 
+  test "show switches to an access growth action candidate ranking" do
+    access_candidate = ActionCandidate.create!(
+      business: @business,
+      title: "アクセスランキング対象のSEO改善",
+      status: "proposal",
+      action_type: "seo_improvement",
+      generation_source: "business_analyzer",
+      final_score: 90,
+      expected_hourly_value_yen: 20_000,
+      metadata: { "opportunity_type" => "high_impression_low_ctr" }
+    )
+    conversion_candidate = ActionCandidate.create!(
+      business: @business,
+      title: "アクセスランキング対象外のCV改善",
+      status: "proposal",
+      action_type: "ui_improvement",
+      generation_source: "business_analyzer",
+      final_score: 100,
+      expected_hourly_value_yen: 30_000,
+      metadata: { "opportunity_type" => "high_traffic_low_conversion" }
+    )
+
+    get business_url(@business, action_candidate_ranking: "access")
+
+    assert_response :success
+    assert_select "#business-action-candidates" do
+      assert_select "nav[aria-label='行動候補ランキング'] a", text: "総合ランキング"
+      assert_select "nav[aria-label='行動候補ランキング'] a.active[aria-current='page']", text: "アクセスを増やす"
+      assert_select "a[href='#{action_candidate_path(access_candidate)}']", text: access_candidate.title
+      assert_select "a[href='#{action_candidate_path(conversion_candidate)}']", count: 0
+      assert_select "td[data-label='順位']", text: "1", minimum: 1
+    end
+  end
+
+  test "show keeps the overall action candidate ranking as the default" do
+    candidate = ActionCandidate.create!(
+      business: @business,
+      title: "総合ランキングだけのCV改善",
+      status: "proposal",
+      action_type: "ui_improvement",
+      generation_source: "business_analyzer",
+      final_score: 70
+    )
+
+    get business_url(@business)
+
+    assert_response :success
+    assert_select "#business-action-candidates" do
+      assert_select "nav[aria-label='行動候補ランキング'] a.active[aria-current='page']", text: "総合ランキング"
+      assert_select "a[href='#{action_candidate_path(candidate)}']", text: candidate.title
+    end
+  end
+
   test "show does not create pipeline or auto link defaults" do
     linker = ->(*) { raise "BusinessGoogleDefaultLinker must not run from businesses#show" }
     cost_defaults = ->(*) { flunk("DataSourceCostProfile defaults must not persist from businesses#show") }
