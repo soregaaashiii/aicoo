@@ -156,19 +156,20 @@ class BusinessesController < ApplicationController
     else
       @action_candidates
     end
-    @action_candidate_access_plan_presenters = if @action_candidate_ranking_mode == "access"
+    @action_candidate_access_metrics = if @action_candidate_access_ranking
       @ranked_action_candidates.index_with do |candidate|
-        Aicoo::ActionCandidateAccessPlanPresenter.new(
-          candidate,
-          evidence_presenter: @action_candidate_evidence_presenters.fetch(candidate)
-        )
+        @action_candidate_access_ranking.metrics_for(candidate)
       end
     else
       {}
     end
-    @action_candidate_access_metrics = if @action_candidate_access_ranking
+    @action_candidate_access_plan_presenters = if @action_candidate_ranking_mode == "access"
       @ranked_action_candidates.index_with do |candidate|
-        @action_candidate_access_ranking.metrics_for(candidate)
+        Aicoo::ActionCandidateAccessPlanPresenter.new(
+          candidate,
+          evidence_presenter: @action_candidate_evidence_presenters.fetch(candidate),
+          access_metrics: @action_candidate_access_metrics.fetch(candidate)
+        )
       end
     else
       {}

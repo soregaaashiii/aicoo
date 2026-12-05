@@ -117,12 +117,17 @@ module Aicoo
       )
       evidence = ActionCandidateEvidencePresenter.new(candidate)
 
-      presenter = ActionCandidateAccessPlanPresenter.new(candidate, evidence_presenter: evidence)
+      access_metrics = ActionCandidateAccessRanking::Metrics.new(35.6, 22.9, "PV", "gsc_ga4_access_growth")
+      presenter = ActionCandidateAccessPlanPresenter.new(
+        candidate,
+        evidence_presenter: evidence,
+        access_metrics:
+      )
 
       assert_equal "梅田で喫煙できる居酒屋 / https://suelog.jp/articles/umeda-smoking", presenter.target_label
       assert_equal [ "実際の主要クエリに合わせてtitleとmeta descriptionを見直す。" ], presenter.steps
       assert_equal "GSC 表示1200・CTR1.25% / GA4 PV400・利用者320", presenter.current_state_label
-      assert_equal "予測アクセス増 18クリック", presenter.improvement_transition_label
+      assert_equal "予測アクセス増 22.9PV", presenter.improvement_transition_label
       assert_equal "28日後にGSC・GA4を変更前後で比較", presenter.completion_label
       refute_includes presenter.steps.join(" "), "吸えログ 比較"
     end

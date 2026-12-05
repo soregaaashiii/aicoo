@@ -1,8 +1,9 @@
 module Aicoo
   class ActionCandidateAccessPlanPresenter
-    def initialize(action_candidate, evidence_presenter:)
+    def initialize(action_candidate, evidence_presenter:, access_metrics: nil)
       @action_candidate = action_candidate
       @evidence_presenter = evidence_presenter
+      @access_metrics = access_metrics
     end
 
     def target_label
@@ -44,6 +45,9 @@ module Aicoo
 
     def improvement_transition_label
       return evidence_presenter.improvement_transition_label unless integrated_article_opportunity?
+      if access_metrics&.expected_access_gain_unit.present?
+        return "予測アクセス増 #{formatted_access_gain}#{access_metrics.expected_access_gain_unit}"
+      end
 
       expected = execution_brief.fetch("expected_result", {}).to_h
       parts = []
@@ -53,7 +57,11 @@ module Aicoo
 
     private
 
-    attr_reader :action_candidate, :evidence_presenter
+    attr_reader :action_candidate, :evidence_presenter, :access_metrics
+
+    def formatted_access_gain
+      access_metrics.expected_access_gain.to_d.round(1).to_s("F").sub(/\.0\z/, "")
+    end
 
     def metadata
       @metadata ||= Aicoo::RequestQueryContext.normalized_metadata(action_candidate)
