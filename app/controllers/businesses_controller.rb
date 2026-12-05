@@ -149,10 +149,13 @@ class BusinessesController < ApplicationController
     @action_candidate_evidence_presenters = @action_candidates.index_with do |candidate|
       Aicoo::ActionCandidateEvidencePresenter.new(candidate)
     end
-    @action_candidate_ranking_mode = params[:action_candidate_ranking].presence_in(%w[overall access]) || "overall"
+    @action_candidate_ranking_mode = params[:action_candidate_ranking].presence_in(%w[overall access ctr]) || "overall"
     @ranked_action_candidates = if @action_candidate_ranking_mode == "access"
       @action_candidate_access_ranking = Aicoo::ActionCandidateAccessRanking.new(candidates: @action_candidates, business: @business)
       @action_candidate_access_ranking.call
+    elsif @action_candidate_ranking_mode == "ctr"
+      @action_candidate_ctr_ranking = Aicoo::ActionCandidateCtrRanking.new(candidates: @action_candidates, business: @business)
+      @action_candidate_ctr_ranking.call
     else
       @action_candidates
     end
@@ -163,12 +166,30 @@ class BusinessesController < ApplicationController
     else
       {}
     end
+    @action_candidate_ctr_metrics = if @action_candidate_ctr_ranking
+      @ranked_action_candidates.index_with do |candidate|
+        @action_candidate_ctr_ranking.metrics_for(candidate)
+      end
+    else
+      {}
+    end
     @action_candidate_access_plan_presenters = if @action_candidate_ranking_mode == "access"
       @ranked_action_candidates.index_with do |candidate|
         Aicoo::ActionCandidateAccessPlanPresenter.new(
           candidate,
           evidence_presenter: @action_candidate_evidence_presenters.fetch(candidate),
           access_metrics: @action_candidate_access_metrics.fetch(candidate)
+        )
+      end
+    else
+      {}
+    end
+    @action_candidate_ctr_plan_presenters = if @action_candidate_ranking_mode == "ctr"
+      @ranked_action_candidates.index_with do |candidate|
+        Aicoo::ActionCandidateCtrPlanPresenter.new(
+          candidate,
+          evidence_presenter: @action_candidate_evidence_presenters.fetch(candidate),
+          ctr_metrics: @action_candidate_ctr_metrics.fetch(candidate)
         )
       end
     else

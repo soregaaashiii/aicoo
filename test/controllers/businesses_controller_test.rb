@@ -564,6 +564,72 @@ class BusinessesControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "show switches to a ctr maximization ranking backed by gsc" do
+    ctr_candidate = ActionCandidate.create!(
+      business: @business,
+      title: "表示回数の多い記事のCTRを改善する",
+      status: "proposal",
+      action_type: "article_update",
+      generation_source: "business_analyzer",
+      expected_profit_yen: -1_000,
+      metadata: {
+        "value_model_name" => Aicoo::ArticleOpportunityAnalyzer::SnapshotRunner::MODEL_NAME,
+        "analysis_source" => "article_analytics_snapshot",
+        "snapshot_id" => 2_001,
+        "article_id" => 201,
+        "article_path" => "/articles/ctr-target",
+        "opportunity_type" => "ctr_improvement",
+        "expected_improvement_score" => 50,
+        "execution_brief" => {
+          "target" => {
+            "article_title" => "CTR改善対象の記事",
+            "target_url" => "https://suelog.jp/articles/ctr-target"
+          },
+          "evidence" => {
+            "gsc" => {
+              "available" => true,
+              "impressions" => 2_000,
+              "ctr" => 0.01,
+              "average_position" => 8
+            }
+          },
+          "recommended_changes" => [
+            { "instruction" => "主要クエリに合わせてtitleとmeta descriptionを改善する。" }
+          ]
+        }
+      }
+    )
+    rank_candidate = ActionCandidate.create!(
+      business: @business,
+      title: "順位だけを改善する",
+      status: "proposal",
+      action_type: "article_update",
+      generation_source: "business_analyzer",
+      metadata: ctr_candidate.metadata.merge(
+        "snapshot_id" => 2_002,
+        "article_id" => 202,
+        "opportunity_type" => "rank_improvement"
+      )
+    )
+
+    get business_url(@business, action_candidate_ranking: "ctr")
+
+    assert_response :success
+    assert_select "#business-action-candidates" do
+      assert_select "nav[aria-label='行動候補ランキング'] a.active[aria-current='page']", text: "CTRを最大化"
+      assert_select "a[href='#{action_candidate_path(ctr_candidate)}']", text: ctr_candidate.title
+      assert_select "a[href='#{action_candidate_path(rank_candidate)}']", count: 0
+      assert_select "th", text: "現在CTR"
+      assert_select "th", text: "目標CTR"
+      assert_select "th", text: "予測クリック増"
+      assert_select "th", text: "期待利益", count: 0
+      assert_select "td[data-label='現在CTR']", text: "1%"
+      assert_select "td[data-label='目標CTR']", text: "3%"
+      assert_select "td[data-label='予測クリック増']", text: "40クリック"
+      assert_select "td[data-label='改善後・確認方法']", text: /CTR 1% → 3%.*予測クリック増 40.*GSCのCTR・クリック/m
+    end
+  end
+
   test "show keeps the overall action candidate ranking as the default" do
     candidate = ActionCandidate.create!(
       business: @business,

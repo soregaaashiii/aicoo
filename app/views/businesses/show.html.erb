@@ -1920,6 +1920,8 @@
     <h2>行動候補</h2>
     <% if @action_candidate_ranking_mode == "access" %>
       <p>GSC・GA4をページ単位で統合し、利益ではなくアクセス増加の可能性が高い未完了候補から表示しています。</p>
+    <% elsif @action_candidate_ranking_mode == "ctr" %>
+      <p>GSCの表示回数・現在CTR・平均順位から、利益やCVではなくCTR改善による追加クリックが大きい未完了候補から表示しています。</p>
     <% else %>
       <p>この事業の全候補を、最終スコア順に表示しています。</p>
     <% end %>
@@ -1934,6 +1936,10 @@
                 business_path(@business, action_candidate_ranking: "access", anchor: "business-action-candidates"),
                 class: "aicoo-sub-tab#{' active' if @action_candidate_ranking_mode == 'access'}",
                 aria: (@action_candidate_ranking_mode == "access" ? { current: "page" } : nil) %>
+    <%= link_to "CTRを最大化",
+                business_path(@business, action_candidate_ranking: "ctr", anchor: "business-action-candidates"),
+                class: "aicoo-sub-tab#{' active' if @action_candidate_ranking_mode == 'ctr'}",
+                aria: (@action_candidate_ranking_mode == "ctr" ? { current: "page" } : nil) %>
   </nav>
 
   <div class="table-wrap">
@@ -1947,6 +1953,10 @@
           <% if @action_candidate_ranking_mode == "access" %>
             <th>アクセス増加スコア</th>
             <th>予測アクセス増</th>
+          <% elsif @action_candidate_ranking_mode == "ctr" %>
+            <th>現在CTR</th>
+            <th>目標CTR</th>
+            <th>予測クリック増</th>
           <% else %>
             <th>期待利益</th>
             <th>期待時給</th>
@@ -1960,17 +1970,20 @@
           <% presenter = @action_candidate_evidence_presenters.fetch(action_candidate) %>
           <% access_plan = @action_candidate_access_plan_presenters[action_candidate] %>
           <% access_metrics = @action_candidate_access_metrics[action_candidate] %>
+          <% ctr_plan = @action_candidate_ctr_plan_presenters[action_candidate] %>
+          <% ctr_metrics = @action_candidate_ctr_metrics[action_candidate] %>
+          <% action_plan = ctr_plan || access_plan %>
           <tr>
             <td class="number" data-label="順位"><strong><%= index + 1 %></strong></td>
             <td class="wide-text" data-label="行動タイトル">
               <strong><%= link_to action_candidate.title, action_candidate %></strong><br>
-              <small class="muted">現状: <%= access_plan ? access_plan.current_state_label : presenter.current_state_label %></small>
+              <small class="muted">現状: <%= action_plan ? action_plan.current_state_label : presenter.current_state_label %></small>
             </td>
             <td class="wide-text" data-label="具体策">
-              <% if access_plan %>
-                <strong>対象:</strong> <%= access_plan.target_label %>
+              <% if action_plan %>
+                <strong>対象:</strong> <%= action_plan.target_label %>
                 <ol class="compact-list">
-                  <% access_plan.steps.each do |step| %>
+                  <% action_plan.steps.each do |step| %>
                     <li><%= step %></li>
                   <% end %>
                 </ol>
@@ -1979,10 +1992,14 @@
               <% end %>
             </td>
             <td class="wide-text" data-label="改善後・確認方法">
-              <%= access_plan ? access_plan.improvement_transition_label : presenter.improvement_transition_label %><br>
-              <small class="muted"><%= access_plan ? access_plan.completion_label : presenter.verification_label %></small>
+              <%= action_plan ? action_plan.improvement_transition_label : presenter.improvement_transition_label %><br>
+              <small class="muted"><%= action_plan ? action_plan.completion_label : presenter.verification_label %></small>
             </td>
-            <% if access_metrics %>
+            <% if ctr_metrics %>
+              <td class="number" data-label="現在CTR"><%= number_to_percentage(ctr_metrics.current_ctr * 100, precision: 2, strip_insignificant_zeros: true) %></td>
+              <td class="number" data-label="目標CTR"><%= number_to_percentage(ctr_metrics.target_ctr * 100, precision: 2, strip_insignificant_zeros: true) %></td>
+              <td class="number" data-label="予測クリック増"><%= number_with_precision(ctr_metrics.expected_click_gain, precision: 1, strip_insignificant_zeros: true) %>クリック</td>
+            <% elsif access_metrics %>
               <td class="number" data-label="アクセス増加スコア"><%= number_with_precision(access_metrics.access_growth_score, precision: 1) %></td>
               <td class="number" data-label="予測アクセス増">
                 <% if access_metrics.expected_access_gain_unit.present? %>
