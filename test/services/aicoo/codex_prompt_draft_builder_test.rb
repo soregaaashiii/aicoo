@@ -186,6 +186,9 @@ module Aicoo
       assert_includes draft.prompt_body, "ActionCandidate実行指示書"
       assert_includes draft.prompt_body, "実行手順"
       assert_includes draft.prompt_body, "完了条件"
+      assert_includes draft.prompt_body, "検索キーワード: とり友 梅田 喫煙"
+      assert_includes draft.prompt_body, "検索キーワード「とり友 梅田 喫煙」が記録されている"
+      assert_not_includes draft.prompt_body, "対象KW"
       assert_includes draft.prompt_body, "① 検索クエリ"
       assert_no_match(/現在: 吸えログ｜とり友 梅田 喫煙|変更後:|Codexへ渡す修正文/, draft.prompt_body)
       assert_equal true, draft.metadata.dig("action_expansion", "expanded")

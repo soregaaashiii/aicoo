@@ -78,6 +78,31 @@ module Aicoo
       assert_equal "効果は実行後の実績で確認", presenter.expected_outcome_label
     end
 
+    test "makes a legacy ctr work plan concrete with the saved search keyword" do
+      candidate = ActionCandidate.new(
+        title: "CTRを改善する",
+        action_type: "seo_improvement",
+        metadata: {
+          "action_expansion" => {
+            "target_keyword" => "吸えログ 比較",
+            "execution_steps" => [
+              "対象ページ 対象ページ を開く",
+              "対象KW 吸えログ 比較 の検索意図を確認する",
+              "SEOタイトルに主要KWと具体的なエリア・用途を含める"
+            ]
+          }
+        }
+      )
+
+      presenter = ActionCandidateEvidencePresenter.new(candidate)
+
+      assert_equal [
+        "GSCで検索キーワード「吸えログ 比較」の表示先URLを確認し、そのページを開く",
+        "Googleで「吸えログ 比較」を検索し、上位ページの見出しからユーザーが知りたい内容を3点特定する",
+        "SEOタイトルに「吸えログ 比較」を自然に1回含め、何が分かるページか伝わる文言へ変更する"
+      ], presenter.improvement_steps
+    end
+
     test "translates saved opportunity metrics and keeps expected value evidence actionable" do
       demand_candidate = ActionCandidate.new(
         title: "比較記事を作成する",

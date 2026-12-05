@@ -34,7 +34,9 @@ module Aicoo
       assert_equal "/businesses", result.metadata["target_url"]
       assert_equal "とり友 梅田 喫煙", result.metadata["target_keyword"]
       assert_includes result.metadata["execution_steps"].join(" "), "SEOタイトル"
-      assert_includes result.metadata["completion_criteria"].join(" "), "対象KW"
+      assert_includes result.metadata["execution_steps"].join(" "), "Googleで「とり友 梅田 喫煙」を検索"
+      assert_includes result.metadata["completion_criteria"].join(" "), "検索キーワード「とり友 梅田 喫煙」"
+      refute_includes result.metadata["execution_steps"].join(" "), "対象KW"
     end
 
     test "does not treat metric names as target urls" do
@@ -126,7 +128,7 @@ module Aicoo
 
       assert result.expanded
       assert_equal "SEOタイトル改訂", result.metadata["recommended_tasks"].first
-      assert_equal "v1", result.metadata["version"]
+      assert_equal "v2", result.metadata["version"]
       assert_equal 1, result.metadata.dig("task_priority", "SEOタイトル改訂")
       assert_equal "92", result.metadata.dig("generated_tasks", 0, "playbook_score")
     end

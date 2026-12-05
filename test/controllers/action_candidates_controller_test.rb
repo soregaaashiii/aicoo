@@ -156,6 +156,34 @@ class ActionCandidatesControllerTest < ActionDispatch::IntegrationTest
     assert_includes response.body, "完了 / 実行結果を記録"
   end
 
+  test "show explains the concrete search keyword and legacy ctr steps" do
+    @action_candidate.update_columns(
+      metadata: @action_candidate.metadata.merge(
+        "action_expansion" => {
+          "expanded" => true,
+          "target_keyword" => "吸えログ 比較",
+          "execution_steps" => [
+            "対象ページ 対象ページ を開く",
+            "対象KW 吸えログ 比較 の検索意図を確認する",
+            "SEOタイトルに主要KWと具体的なエリア・用途を含める",
+            "meta descriptionに喫煙情報・エリア情報・行動導線を入れる",
+            "冒頭文に対象KWとユーザーの探している条件を追記する"
+          ],
+          "warning" => false
+        }
+      )
+    )
+
+    get action_candidate_url(@action_candidate)
+
+    assert_response :success
+    assert_includes response.body, "検索キーワードとは、ユーザーがGoogleなどで入力する語句です。"
+    assert_includes response.body, "吸えログ 比較"
+    assert_includes response.body, "GSCで検索キーワード「吸えログ 比較」の表示先URLを確認し、そのページを開く"
+    assert_includes response.body, "SEOタイトルに「吸えログ 比較」を自然に1回含め"
+    assert_not_includes response.body, "対象KW 吸えログ 比較"
+  end
+
   test "show separates proposed article url from target url" do
     @action_candidate.update!(
       action_type: "new_article_candidate",

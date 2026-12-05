@@ -219,16 +219,24 @@ module Aicoo
       <<~TEXT.strip
         対象: #{execution_guide_target_label(expansion)}
         対象URL: #{execution_guide_target_url(expansion).presence || "未特定"}
-        対象KW: #{expansion["target_keyword"].presence || "未特定"}
+        検索キーワード: #{expansion["target_keyword"].presence || "未特定"}
         候補ページ: #{execution_guide_candidate_pages(expansion).presence&.join(", ") || "未特定"}
         所要時間: #{expansion["expected_minutes"].presence || "未算出"}分
 
         実行手順:
-        #{Array(expansion["execution_steps"]).each_with_index.map { |step, index| "#{index + 1}. #{step}" }.join("\n")}
+        #{formatted_expansion_steps(expansion, "execution_steps").each_with_index.map { |step, index| "#{index + 1}. #{step}" }.join("\n")}
 
         完了条件:
-        #{Array(expansion["completion_criteria"]).map { |criterion| "- #{criterion}" }.join("\n")}
+        #{formatted_expansion_steps(expansion, "completion_criteria").map { |criterion| "- #{criterion}" }.join("\n")}
       TEXT
+    end
+
+    def formatted_expansion_steps(expansion, key)
+      Aicoo::ActionExpansionStepFormatter.call_all(
+        expansion[key],
+        target_keyword: expansion["target_keyword"],
+        target_url: execution_guide_target_url(expansion)
+      )
     end
 
     def action_expansion

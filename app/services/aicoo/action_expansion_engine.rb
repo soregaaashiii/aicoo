@@ -4,7 +4,7 @@ module Aicoo
       順位改善 アクセス改善 記事改善 SEO改善 CV改善 導線改善 最適化 品質向上 改善する 強化する 伸ばす 見直す
     ].freeze
     LOW_CONFIDENCE = 35.to_d
-    EXPANSION_VERSION = "v1".freeze
+    EXPANSION_VERSION = "v2".freeze
 
     Result = Data.define(
       :expanded,
@@ -116,6 +116,8 @@ module Aicoo
 
     def expanded_result(expansion_type:, recommended_tasks:, execution_steps:, completion_criteria:, expected_minutes:)
       prioritized_tasks = prioritize_tasks(recommended_tasks)
+      execution_steps = format_steps(execution_steps)
+      completion_criteria = format_steps(completion_criteria)
       metadata = base_metadata.merge(
         "expanded" => true,
         "version" => EXPANSION_VERSION,
@@ -209,6 +211,14 @@ module Aicoo
         完了条件:
         #{metadata.fetch("completion_criteria").map { |criterion| "- #{criterion}" }.join("\n")}
       PROMPT
+    end
+
+    def format_steps(steps)
+      Aicoo::ActionExpansionStepFormatter.call_all(
+        steps,
+        target_keyword: target_keyword,
+        target_url: target_page
+      )
     end
 
     def abstract_candidate?

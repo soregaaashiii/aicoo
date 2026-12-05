@@ -31,6 +31,7 @@
 <% expansion = metadata.fetch("action_expansion", {}) %>
 <% execution_steps = @shop_quality_verification_plan&.execution_steps || @evidence_presenter.improvement_steps(limit: 5) %>
 <% source_query = metadata["source_query"].presence || metadata["target_query"].presence || metadata["query"].presence || metadata["search_query"].presence || metadata.dig("evidence", "query").presence %>
+<% work_keyword = expansion["target_keyword"].presence || source_query %>
 <% reason_text = @evidence_presenter&.reason.presence || metadata.dig("evidence", "reason").presence || @action_candidate.evaluation_reason.presence || @action_candidate.description %>
 <% target_text = @evidence_presenter&.target_label.presence || metadata["target"].presence || expansion["target"].presence || "対象は下の「対象」で確認してください。" %>
 <% concrete_task_text = metadata["concrete_task"].presence || metadata.dig("decision", "selected", "concrete_task").presence %>
@@ -90,6 +91,9 @@
     <div>
       <h2>今回やること</h2>
       <p>ユーザーが実際に進める作業です。</p>
+      <% if work_keyword.present? %>
+        <p>検索キーワードとは、ユーザーがGoogleなどで入力する語句です。今回の検索キーワードは「<strong><%= work_keyword %></strong>」です。</p>
+      <% end %>
     </div>
   </div>
   <div class="aicoo-card aicoo-card-compact">
@@ -246,7 +250,7 @@
         <tbody>
           <tr><td><strong>タイトル案</strong></td><td class="wide-text"><%= article_plan[:title].presence || article_metadata["recommended_title"].presence || metadata["recommended_title"].presence || @action_candidate.title %></td></tr>
           <tr><td><strong>URL</strong></td><td class="wide-text"><%= planned_url.presence || "記事タイトル決定後に作成" %></td></tr>
-          <tr><td><strong>対象キーワード</strong></td><td class="wide-text"><%= article_plan[:keyword].presence || article_metadata["search_query"].presence || metadata["keyword"].presence || source_query.presence || "キーワード未特定" %></td></tr>
+          <tr><td><strong>対象キーワード</strong></td><td class="wide-text"><%= article_plan[:keyword].presence || article_metadata["search_query"].presence || metadata["keyword"].presence || work_keyword.presence || "キーワード未特定" %></td></tr>
           <tr><td><strong>検索意図</strong></td><td class="wide-text"><%= article_plan[:search_intent].presence || article_metadata["search_intent"].presence || metadata["search_intent"].presence || "検索意図要確認" %></td></tr>
           <tr><td><strong>記事の目的</strong></td><td class="wide-text"><%= article_plan[:reason].presence || article_metadata["article_reason"].presence || action_plan["goal"].presence || reason_text %></td></tr>
           <tr><td><strong>見出し構成</strong></td><td class="wide-text"><%= Array(article_plan[:recommended_sections]).presence&.join(" / ") || Array(article_metadata["recommended_sections"]).presence&.join(" / ") || Array(metadata["recommended_sections"]).join(" / ").presence || "見出し未生成" %></td></tr>
@@ -717,10 +721,12 @@
     <p>抽象的な提案を、今日そのまま実行できる手順に展開します。</p>
   </div>
   <% expansion = @action_candidate.metadata.to_h.fetch("action_expansion", {}) %>
+  <% formatted_expansion_steps = Aicoo::ActionExpansionStepFormatter.call_all(expansion["execution_steps"], target_keyword: expansion["target_keyword"], target_url: expansion["target_url"]) %>
+  <% formatted_completion_criteria = Aicoo::ActionExpansionStepFormatter.call_all(expansion["completion_criteria"], target_keyword: expansion["target_keyword"], target_url: expansion["target_url"]) %>
   <div class="metric-grid">
     <div class="metric-card"><span>状態</span><strong><%= expansion["expanded"] ? "具体化済み" : "具体化不足" %></strong></div>
     <div class="metric-card"><span>対象</span><strong><%= expansion["target"].presence || "未特定" %></strong></div>
-    <div class="metric-card"><span>対象KW</span><strong><%= expansion["target_keyword"].presence || "未特定" %></strong></div>
+    <div class="metric-card"><span>検索キーワード</span><strong><%= expansion["target_keyword"].presence || "未特定" %></strong></div>
     <div class="metric-card"><span>所要時間</span><strong><%= expansion["expected_minutes"].present? ? "#{expansion["expected_minutes"]}分" : "未算出" %></strong></div>
     <div class="metric-card"><span>信頼度</span><strong><%= expansion["confidence"].present? ? number_with_precision(expansion["confidence"].to_d, precision: 1) : "未評価" %></strong></div>
   </div>
@@ -734,13 +740,13 @@
     <% else %>
       <h3>実行手順</h3>
       <ol class="compact-list">
-        <% Array(expansion["execution_steps"]).each do |step| %>
+        <% formatted_expansion_steps.each do |step| %>
           <li><%= step %></li>
         <% end %>
       </ol>
       <h3>完了条件</h3>
       <ul class="compact-list">
-        <% Array(expansion["completion_criteria"]).each do |criterion| %>
+        <% formatted_completion_criteria.each do |criterion| %>
           <li><%= criterion %></li>
         <% end %>
       </ul>

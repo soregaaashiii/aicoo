@@ -232,7 +232,11 @@ module Aicoo
       ]
       steps = sources.map { |source| Array(source).compact_blank }.find(&:any?)
       steps = [ summary.presence || action_candidate.description.presence || action_candidate.title ] if steps.blank?
-      steps.first(limit)
+      Aicoo::ActionExpansionStepFormatter.call_all(
+        steps.first(limit),
+        target_keyword: improvement_target_keyword,
+        target_url: action_expansion["target_url"]
+      )
     end
 
     def improvement_transition_label
@@ -342,6 +346,16 @@ module Aicoo
 
     def action_expansion
       @action_expansion ||= metadata.fetch("action_expansion", {}).to_h
+    end
+
+    def improvement_target_keyword
+      action_expansion["target_keyword"].presence ||
+        primary_evidence_item["keyword"].presence ||
+        metadata["source_query"].presence ||
+        metadata["target_query"].presence ||
+        metadata["query"].presence ||
+        metadata["search_query"].presence ||
+        evidence["query"].presence
     end
 
     def requested_metric_name
