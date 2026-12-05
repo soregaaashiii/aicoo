@@ -67,7 +67,14 @@ module Aicoo
       integrated = eligible.select do |candidate|
         integrated_article_opportunity?(candidate) && integrated_evidence_available?(candidate)
       end
-      ranked = integrated.any? ? latest_integrated_candidates(integrated) : eligible
+      ranked = if integrated.any?
+        new_articles = eligible.select do |candidate|
+          new_article_candidate?(candidate) && !integrated_article_opportunity?(candidate)
+        end
+        latest_integrated_candidates(integrated) + new_articles
+      else
+        eligible
+      end
       ranked = ranked.select { |candidate| access_metrics_present?(metrics_for(candidate)) }
       ranked.sort_by { |candidate| ranking_key(candidate) }
     end
@@ -161,6 +168,12 @@ module Aicoo
         metadata["analysis_source"].to_s == "article_analytics_snapshot" &&
         metadata["snapshot_id"].present? &&
         metadata["expected_improvement_score"].present?
+    end
+
+    def new_article_candidate?(candidate)
+      metadata = candidate.metadata.to_h
+      candidate.action_type.to_s.in?(%w[seo_article new_article_candidate article_create]) ||
+        metadata["work_type"].to_s.in?(%w[new_article article_create])
     end
 
     def integrated_evidence_available?(candidate)

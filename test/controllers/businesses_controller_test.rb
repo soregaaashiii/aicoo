@@ -530,6 +530,9 @@ class BusinessesControllerTest < ActionDispatch::IntegrationTest
       final_score: 90,
       metadata: {
         "source_metric" => "demand_without_supply",
+        "access_growth_score" => 75,
+        "expected_access_gain" => 30,
+        "expected_access_gain_unit" => "クリック",
         "evidence" => { "source" => [ "gsc" ], "current_value" => 18, "benchmark_value" => 1 },
         "article_candidate" => {
           "search_query" => "吸えログ 比較",
@@ -552,11 +555,36 @@ class BusinessesControllerTest < ActionDispatch::IntegrationTest
     assert_equal "demand_without_supply", candidate.metadata["source_metric"]
     assert_equal 18, candidate.metadata.dig("evidence", "current_value")
 
+    existing_article = ActionCandidate.create!(
+      business: @business,
+      title: "既存記事のtitleを改善する",
+      status: "proposal",
+      action_type: "article_update",
+      generation_source: "business_analyzer",
+      metadata: {
+        "value_model_name" => Aicoo::ArticleOpportunityAnalyzer::SnapshotRunner::MODEL_NAME,
+        "analysis_source" => "article_analytics_snapshot",
+        "snapshot_id" => 3_001,
+        "article_id" => 301,
+        "article_path" => "/articles/existing",
+        "opportunity_type" => "ctr_improvement",
+        "expected_improvement_score" => 50,
+        "execution_brief" => {
+          "evidence" => {
+            "gsc" => { "available" => true, "impressions" => 1_000, "ctr" => 0.01, "average_position" => 8, "query_count" => 4 },
+            "ga4" => { "available" => true, "pageviews" => 300, "active_users" => 150 }
+          },
+          "expected_result" => { "expected_click_gain" => 10 }
+        }
+      }
+    )
+
     get business_url(@business, action_candidate_ranking: "access")
 
     assert_response :success
     assert_select "#business-action-candidates" do
       assert_select "a[href='#{action_candidate_path(candidate)}']", text: candidate.title
+      assert_select "a[href='#{action_candidate_path(existing_article)}']", text: existing_article.title
       assert_select "td[data-label='具体策']", text: /対象:.*検索語「吸えログ 比較」.*新規記事 \/articles\/suelog-comparison/m
       assert_select "td[data-label='具体策'] li", text: /検索意図「比較したい」に答える記事/
       assert_select "td[data-label='具体策'] li", text: /見出しに H1 吸えログと食べログを比較/

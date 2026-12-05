@@ -106,17 +106,38 @@ module Aicoo
       assert_equal "gsc_ga4_access_growth", ranking.metrics_for(higher).ranking_source
     end
 
-    test "does not mix legacy article candidates when integrated candidates exist" do
+    test "keeps evidence backed new article candidates when integrated candidates exist" do
       integrated = integrated_candidate(title: "統合分析のtitle改善", snapshot_id: 903, expected_improvement_score: 25)
-      legacy = candidate(
-        title: "旧分析の記事候補",
+      new_article = candidate(
+        title: "実データに基づく新規記事候補",
         action_type: "new_article_candidate",
         final_score: 99,
         generation_source: "business_analyzer",
-        metadata: { "analyzer" => "Aicoo::BusinessAnalyzers::GenericOpportunityAnalyzer", "source_query" => "梅田 喫煙" }
+        metadata: {
+          "analyzer" => "Aicoo::BusinessAnalyzers::GenericOpportunityAnalyzer",
+          "source_query" => "梅田 喫煙 カフェ",
+          "access_growth_score" => 75,
+          "expected_access_gain" => 30,
+          "expected_access_gain_unit" => "クリック"
+        }
       )
 
-      result = ActionCandidateAccessRanking.call(candidates: [ legacy, integrated ], business: @business)
+      result = ActionCandidateAccessRanking.call(candidates: [ new_article, integrated ], business: @business)
+
+      assert_equal [ new_article.id, integrated.id ], result.map(&:id)
+    end
+
+    test "does not restore an ungrounded old article candidate when integrated candidates exist" do
+      integrated = integrated_candidate(title: "統合分析のtitle改善", snapshot_id: 903, expected_improvement_score: 25)
+      ungrounded = candidate(
+        title: "根拠指標のない旧記事候補",
+        action_type: "new_article_candidate",
+        final_score: 99,
+        generation_source: "business_analyzer",
+        metadata: { "source_query" => "梅田 喫煙" }
+      )
+
+      result = ActionCandidateAccessRanking.call(candidates: [ ungrounded, integrated ], business: @business)
 
       assert_equal [ integrated.id ], result.map(&:id)
     end
