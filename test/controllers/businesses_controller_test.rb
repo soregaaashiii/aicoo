@@ -657,6 +657,35 @@ class BusinessesControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "ctr ranking shows search opportunities for owned shop and area pages without writing" do
+    @business.update!(gsc_site_url: "sc-domain:suelog.jp")
+    source = @business.data_sources.create!(source_type: "gsc", name: "GSC")
+    source.data_imports.create!(filename: "gsc.csv", imported_at: Time.current, processed_text: <<~CSV)
+      date,query,page,clicks,impressions,position
+      2026-12-01,梅田 カフェ,https://suelog.jp/shops/1,0,6,9
+      2026-12-01,難波 居酒屋,https://suelog.jp/areas/namba,1,100,8
+    CSV
+    writes = []
+    subscriber = ActiveSupport::Notifications.subscribe("sql.active_record") do |*args|
+      sql = args.last[:sql].to_s
+      writes << sql if sql.match?(/\A\s*(?:INSERT|UPDATE|DELETE)\b/i)
+    end
+
+    get business_url(@business, action_candidate_ranking: "ctr")
+
+    assert_response :success
+    assert_select "#business-action-candidates" do
+      assert_select "a[href='https://suelog.jp/shops/1']", text: "https://suelog.jp/shops/1"
+      assert_select "a[href='https://suelog.jp/areas/namba']", text: "https://suelog.jp/areas/namba"
+      assert_select "td", text: /梅田 カフェ/
+      assert_select "td", text: /表示回数が少なく/
+      assert_select "td", text: "比較データ不足"
+    end
+    assert_empty writes
+  ensure
+    ActiveSupport::Notifications.unsubscribe(subscriber) if subscriber
+  end
+
   test "show keeps the overall action candidate ranking as the default" do
     candidate = ActionCandidate.create!(
       business: @business,

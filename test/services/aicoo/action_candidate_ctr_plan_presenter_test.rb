@@ -34,7 +34,7 @@ module Aicoo
       assert_equal "梅田で喫煙できる居酒屋 / https://suelog.jp/articles/umeda-smoking", presenter.target_label
       assert_equal [ "主要クエリに合わせてtitleとmeta descriptionを見直す。" ], presenter.steps
       assert_equal "GSC 表示2000・CTR1%・平均順位8", presenter.current_state_label
-      assert_equal "CTR 1% → 3% / 予測クリック増 40", presenter.improvement_transition_label
+      assert_equal "CTR 1% → 3%（順位別の固定目安） / 予測クリック増 40", presenter.improvement_transition_label
       assert_equal "21日後にGSCのCTR・クリックを変更前後で比較", presenter.completion_label
     end
   end

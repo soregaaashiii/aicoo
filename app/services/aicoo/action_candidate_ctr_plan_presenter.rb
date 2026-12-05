@@ -12,11 +12,12 @@ module Aicoo
     delegate :target_label, :steps, to: :access_plan
 
     def current_state_label
-      "GSC 表示#{formatted_number(ctr_metrics.impressions)}・CTR#{percentage(ctr_metrics.current_ctr)}・平均順位#{formatted_number(ctr_metrics.average_position)}"
+      label = "GSC 表示#{formatted_number(ctr_metrics.impressions)}・CTR#{percentage(ctr_metrics.current_ctr)}・平均順位#{formatted_number(ctr_metrics.average_position)}"
+      ctr_metrics.impressions < 30 ? "#{label}（表示回数が少なく参考値）" : label
     end
 
     def improvement_transition_label
-      "CTR #{percentage(ctr_metrics.current_ctr)} → #{percentage(ctr_metrics.target_ctr)} / 予測クリック増 #{formatted_number(ctr_metrics.expected_click_gain)}"
+      "CTR #{percentage(ctr_metrics.current_ctr)} → #{percentage(ctr_metrics.target_ctr)}（順位別の固定目安） / 予測クリック増 #{formatted_number(ctr_metrics.expected_click_gain)}"
     end
 
     def completion_label
