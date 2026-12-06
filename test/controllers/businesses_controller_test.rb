@@ -702,7 +702,7 @@ class BusinessesControllerTest < ActionDispatch::IntegrationTest
       date,query,page,clicks,impressions,position
       2026-12-01,aqua シーシャバー 大阪梅田店,https://suelog.jp/articles/umeda-shisha-bar-matome,0,1,8
     CSV
-    fake = Struct.new(:call).new({ article_title: "梅田のシーシャバーまとめ", title: "梅田のシーシャバーまとめ｜選び方", description: "梅田のお店を紹介します。", evidence: "梅田のお店を紹介", query_relevance: "different" })
+    fake = Struct.new(:call).new({ article_title: "梅田のシーシャバーまとめ", current_seo_title: "現在のSEOタイトル", current_meta_description: "現在のメタ説明", title: "梅田のシーシャバーまとめ｜選び方", description: "梅田のお店を紹介します。", evidence: "梅田のお店を紹介", query_relevance: "different" })
     original_new = Aicoo::CtrArticleProposal.method(:new)
     Aicoo::CtrArticleProposal.define_singleton_method(:new) { |**| fake }
     post ctr_article_proposal_business_url(@business), params: { target_url: "https://suelog.jp/articles/umeda-shisha-bar-matome", search_query: "aqua シーシャバー 大阪梅田店" }
@@ -711,7 +711,7 @@ class BusinessesControllerTest < ActionDispatch::IntegrationTest
     assert_select "#business-action-candidates" do
       assert_select "td", text: /検索語（記事名ではありません）: aqua/
       assert_select "strong", text: "検索語「aqua シーシャバー 大阪梅田店」で表示されたページ（/articles/umeda-shisha-bar-matome）のCTRを見直す"
-      assert_select "td", text: /実際の記事名: 梅田のシーシャバーまとめ.*タイトル案: 梅田のシーシャバーまとめ｜選び方.*説明文案: 梅田のお店を紹介/m
+      assert_select "td", text: /実際の記事名: 梅田のシーシャバーまとめ.*現在のSEOタイトル（公開HTML）: 現在のSEOタイトル.*現在のメタディスクリプション（公開HTML）: 現在のメタ説明.*SEOタイトル案: 梅田のシーシャバーまとめ｜選び方.*メタディスクリプション案: 梅田のお店を紹介/m
       assert_select "td", text: /検索語は記事全体の主題とは異なります/
       assert_select "td", text: /参考・未登録/
       assert_select "td", text: /ページの内容を表す言葉/, count: 0

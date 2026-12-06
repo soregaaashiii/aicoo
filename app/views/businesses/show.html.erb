@@ -1965,21 +1965,23 @@
                   <% if opportunity.url.present? %><%= link_to plan.target_label, opportunity.url, target: "_blank", rel: "noopener noreferrer" %><% else %><%= plan.target_label %><% end %>
                   <ol class="compact-list"><% plan.steps.each do |step| %><li><%= step %></li><% end %></ol>
                   <% if plan.article? %>
-                    <%= form_with url: ctr_article_proposal_business_path(@business, anchor: "business-action-candidates"), method: :post, data: { turbo: false } do |form| %>
+                    <%= form_with url: ctr_article_proposal_business_path(@business, anchor: "business-action-candidates"), method: :post, data: { turbo: false, aicoo_loading_label: "記事を読み込み、SEO案を作成中..." } do |form| %>
                       <%= form.hidden_field :target_url, value: opportunity.url %>
                       <%= form.hidden_field :search_query, value: opportunity.query %>
-                      <%= form.submit "記事からタイトル・説明文を作成" %>
+                      <%= form.submit "記事からSEOタイトル・メタディスクリプション案を作成" %>
                     <% end %>
                     <% if @ctr_article_proposal_target == [opportunity.url, opportunity.query] %>
                       <% if @ctr_article_proposal_error.present? %>
                         <p role="alert"><%= @ctr_article_proposal_error %></p>
                       <% elsif @ctr_article_proposal.present? %>
                         <p><strong>実際の記事名:</strong> <%= @ctr_article_proposal[:article_title] %><br>
-                          <strong>タイトル案:</strong> <%= @ctr_article_proposal[:title] %><br>
-                          <strong>説明文案:</strong> <%= @ctr_article_proposal[:description] %><br>
+                          <strong>現在のSEOタイトル（公開HTML）:</strong> <%= @ctr_article_proposal[:current_seo_title].presence || "未確認" %><br>
+                          <strong>現在のメタディスクリプション（公開HTML）:</strong> <%= @ctr_article_proposal[:current_meta_description].presence || "未確認" %><br>
+                          <strong>SEOタイトル案:</strong> <%= @ctr_article_proposal[:title] %><br>
+                          <strong>メタディスクリプション案:</strong> <%= @ctr_article_proposal[:description] %><br>
                           <strong>記事内の根拠:</strong> <%= @ctr_article_proposal[:evidence] %></p>
                         <% if @ctr_article_proposal[:query_relevance] == "different" %><p>この検索語は記事全体の主題とは異なります。</p><% elsif @ctr_article_proposal[:query_relevance] == "uncertain" %><p>検索語と記事の関連は確認が必要です。</p><% end %>
-                        <small>AIによる下書きです。記事の内容に合うか確認してから使用してください。保存や公開はされていません。</small>
+                        <small>現在値は公開HTMLから取得しています。検索結果ではGoogleが別の文章を表示する場合があります。AI案は下書きです。記事内容に合うか確認してください。保存や公開はされていません。</small>
                       <% end %>
                     <% end %>
                   <% end %>

@@ -33,11 +33,22 @@ module Aicoo
     test "generates from article content without treating a shop query as the article title" do
       result = CtrArticleProposal.new(business: @business, opportunity: @opportunity, fetcher: @fetcher, client: @client).call
       assert_equal "梅田のシーシャバーまとめ", result[:article_title]
+      assert_equal "梅田のシーシャバーまとめ", result[:current_seo_title]
+      assert_equal "梅田でシーシャを楽しめるお店を紹介します。", result[:current_meta_description]
       assert_equal "梅田のシーシャバーまとめ｜雰囲気で選ぶ", result[:title]
       assert_equal "different", result[:query_relevance]
       assert_includes @client.prompts.first, "検索語は記事名ではなく"
+      assert_includes @client.prompts.first, "SEOタイトルとメタディスクリプション"
       assert_includes @client.prompts.first, "お店ごとの雰囲気"
       assert_equal [[@opportunity.url, 0]], @fetcher.calls
+    end
+
+    test "decodes a binary HTTP response before comparing Japanese evidence" do
+      @fetcher.response = @fetcher.response.with(body: @fetcher.response.body.b)
+      result = CtrArticleProposal.new(business: @business, opportunity: @opportunity, fetcher: @fetcher, client: @client).call
+
+      assert_equal "梅田のシーシャバーまとめ", result[:current_seo_title]
+      assert_equal "お店ごとの雰囲気や利用シーンを比較できるガイド", result[:evidence]
     end
 
     test "rejects unsupported evidence rather than displaying a fabricated proposal" do
@@ -49,6 +60,18 @@ module Aicoo
       @fetcher.response = PublicHttpFetcher::Response.new("<html><h1>not found</h1></html>", "text/html", 200, @opportunity.url)
       assert_raises(CtrArticleProposal::Error) { CtrArticleProposal.new(business: @business, opportunity: @opportunity, fetcher: @fetcher, client: @client).call }
       assert_empty @client.prompts
+    end
+
+    test "does not use surrounding navigation or footer as article evidence" do
+      html = <<~HTML
+        <html><head><title>記事</title></head><body><article><h1>記事の見出し</h1>
+        <div class="article-body" data-article-body="true">この記事の本文では梅田のお店について説明しています。内容を確認するために十分な長さの本文を掲載しています。</div>
+        <div>記事ではない周辺情報です。</div></article></body></html>
+      HTML
+      @fetcher.response = PublicHttpFetcher::Response.new(html.b, "text/html; charset=utf-8", 200, @opportunity.url)
+      @client.result["evidence"] = "記事ではない周辺情報です。"
+
+      assert_raises(CtrArticleProposal::Error) { CtrArticleProposal.new(business: @business, opportunity: @opportunity, fetcher: @fetcher, client: @client).call }
     end
 
     test "refuses off-domain targets before making a request" do
