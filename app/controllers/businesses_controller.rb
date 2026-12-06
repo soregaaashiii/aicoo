@@ -132,7 +132,10 @@ class BusinessesController < ApplicationController
       return render :ctr_opportunity, status: :not_found
     end
 
-    @ctr_article_proposal = Aicoo::CtrArticleProposal.new(business: @business, opportunity: @ctr_opportunity).call
+    @ctr_article_proposal = Aicoo::CtrArticleProposal.new(
+      business: @business, opportunity: @ctr_opportunity,
+      start_date: @ctr_search_opportunities.start_date, end_date: @ctr_search_opportunities.end_date
+    ).call
     render :ctr_opportunity
   rescue Aicoo::CtrArticleProposal::Error => e
     @ctr_article_proposal_error = e.message

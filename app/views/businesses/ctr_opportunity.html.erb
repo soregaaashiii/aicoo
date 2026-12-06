@@ -18,8 +18,8 @@
         <p><strong>検索語（記事名ではありません）:</strong> <%= @ctr_opportunity.query %></p>
       <% end %>
       <p><%= @ctr_plan.current_state_label %></p>
-      <p>GSC: 表示 <%= number_with_delimiter(@ctr_opportunity.impressions.to_i) %>回 / クリック <%= number_with_delimiter(@ctr_opportunity.clicks.to_i) %>回 / CTR <%= number_to_percentage(@ctr_opportunity.ctr * 100, precision: 2) %></p>
-      <% if @ctr_opportunity.sample_warning %><p>表示回数が少なく、判断には追加データが必要です。</p><% end %>
+      <p>GSC（<%= @ctr_search_opportunities.start_date %>〜<%= @ctr_search_opportunities.end_date %>）: 表示 <%= number_with_delimiter(@ctr_opportunity.impressions.to_i) %>回 / クリック <%= number_with_delimiter(@ctr_opportunity.clicks.to_i) %>回 / CTR <%= number_to_percentage(@ctr_opportunity.ctr * 100, precision: 2) %> / 平均掲載順位 <%= number_with_precision(@ctr_opportunity.position, precision: 1) %></p>
+      <% if @ctr_opportunity.sample_warning %><p>表示回数が少ないため、CTRの改善が必要かどうかは判断できません。</p><% end %>
       <p>参考CTR: <%= @ctr_opportunity.kind == :shop_template ? "未算定" : (@ctr_opportunity.benchmark_ctr ? number_to_percentage(@ctr_opportunity.benchmark_ctr * 100, precision: 2) : "比較データ不足") %> / 参考クリック差: <%= @ctr_opportunity.additional_clicks ? "#{number_with_precision(@ctr_opportunity.additional_clicks, precision: 1)}クリック" : "算定不可" %> / 参考・未登録</p>
     </section>
 
@@ -40,10 +40,21 @@
           <h3>現在の設定</h3>
           <p><strong>SEOタイトル（公開HTML）:</strong><br><%= @ctr_article_proposal[:current_seo_title].presence || "未確認" %></p>
           <p><strong>メタディスクリプション（公開HTML）:</strong><br><%= @ctr_article_proposal[:current_meta_description].presence || "未確認" %></p>
-          <h3><%= @ctr_article_proposal[:draft_source] == :article ? "記事から抽出した暫定案" : "改善案" %></h3>
-          <p><strong>SEOタイトル案:</strong><br><%= @ctr_article_proposal[:title].presence || "記事名が長いため要確認" %></p>
-          <p><strong>メタディスクリプション案:</strong><br><%= @ctr_article_proposal[:description].presence || "本文から適切な案を抽出できませんでした" %><% if @ctr_article_proposal[:description_unchanged] %>（現在値のまま・改善案は未生成）<% end %></p>
-          <p><strong>記事内の根拠:</strong><br><%= @ctr_article_proposal[:evidence] %></p>
+          <% if @ctr_article_proposal[:draft_source] == :article %>
+            <h3>改善案は未生成</h3>
+            <p>以下は記事から抽出した参考情報です。改善効果の検証はされていません。</p>
+            <p><strong>記事の見出し:</strong><br><%= @ctr_article_proposal[:title].presence || "確認できませんでした" %></p>
+            <p><strong>記事の概要:</strong><br><%= @ctr_article_proposal[:description].presence || "確認できませんでした" %><% if @ctr_article_proposal[:description_unchanged] %>（現在値のまま・改善案は未生成）<% end %></p>
+            <p><strong>記事内の抜粋:</strong><br><%= @ctr_article_proposal[:evidence] %></p>
+          <% else %>
+            <h3>改善案</h3>
+            <p><strong>SEOタイトル案:</strong><br><%= @ctr_article_proposal[:title] %></p>
+            <p><strong>タイトルの変更理由:</strong><br><%= @ctr_article_proposal[:title_reason] %></p>
+            <p><strong>タイトル案の記事内の根拠:</strong><br><%= @ctr_article_proposal[:evidence] %></p>
+            <p><strong>メタディスクリプション案:</strong><br><%= @ctr_article_proposal[:description] %></p>
+            <p><strong>説明文の変更理由:</strong><br><%= @ctr_article_proposal[:description_reason] %></p>
+            <p><strong>説明文案の記事内の根拠:</strong><br><%= @ctr_article_proposal[:description_evidence] %></p>
+          <% end %>
           <% if @ctr_article_proposal[:query_relevance] == "different" %><p>この検索語は記事全体の主題とは異なります。</p><% elsif @ctr_article_proposal[:query_relevance] == "uncertain" %><p>検索語と記事の関連は確認が必要です。</p><% end %>
           <p><small>現在値は公開HTMLから取得しています。検索結果ではGoogleが別の文章を表示する場合があります。<%= @ctr_article_proposal[:draft_source] == :article ? "暫定案は記事の見出しと概要から抽出したもので、CTR改善を保証しません。" : "AI案は下書きです。" %>記事内容に合うか確認してください。保存や公開はされていません。</small></p>
         <% end %>

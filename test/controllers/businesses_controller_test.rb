@@ -698,7 +698,7 @@ class BusinessesControllerTest < ActionDispatch::IntegrationTest
       date,query,page,clicks,impressions,position
       2026-12-01,aqua シーシャバー 大阪梅田店,https://suelog.jp/articles/umeda-shisha-bar-matome,0,1,8
     CSV
-    fake = Struct.new(:call).new({ article_title: "梅田のシーシャバーまとめ", current_seo_title: "現在のSEOタイトル", current_meta_description: "現在のメタ説明", title: "梅田のシーシャバーまとめ｜選び方", description: "梅田のお店を紹介します。", evidence: "梅田のお店を紹介", query_relevance: "different" })
+    fake = Struct.new(:call).new({ article_title: "梅田のシーシャバーまとめ", current_seo_title: "現在のSEOタイトル", current_meta_description: "現在のメタ説明", title: "梅田のシーシャバーまとめ｜選び方", description: "梅田のお店を紹介します。", evidence: "梅田のお店を紹介", description_evidence: "利用シーンを紹介", title_reason: "記事の内容が分かるようにする", description_reason: "利用シーンを明確にする", query_relevance: "different", draft_source: :ai })
     original_new = Aicoo::CtrArticleProposal.method(:new)
     Aicoo::CtrArticleProposal.define_singleton_method(:new) { |**| fake }
     post ctr_article_proposal_business_url(@business), params: { target_url: "https://suelog.jp/articles/umeda-shisha-bar-matome", search_query: "aqua シーシャバー 大阪梅田店" }
@@ -712,6 +712,9 @@ class BusinessesControllerTest < ActionDispatch::IntegrationTest
       assert_select "p", text: /メタディスクリプション（公開HTML）:.*現在のメタ説明/m
       assert_select "p", text: /SEOタイトル案:.*梅田のシーシャバーまとめ｜選び方/m
       assert_select "p", text: /メタディスクリプション案:.*梅田のお店を紹介/m
+      assert_select "p", text: /タイトルの変更理由:.*記事の内容が分かるようにする/m
+      assert_select "p", text: /説明文の変更理由:.*利用シーンを明確にする/m
+      assert_select "p", text: /平均掲載順位/
       assert_select "p", text: /検索語は記事全体の主題とは異なります/
       assert_select "p", text: /参考・未登録/
       assert_select "p", text: /ページの内容を表す言葉/, count: 0
@@ -741,6 +744,7 @@ class BusinessesControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_select "#ctr-opportunity-detail p", text: /AI応答が時間内に完了しなかった/
     assert_select "#ctr-opportunity-detail p", text: /現在値のまま・改善案は未生成/
+    assert_select "#ctr-opportunity-detail h3", text: "改善案は未生成"
     assert_select "#ctr-opportunity-detail p", text: /暫定案は記事の見出しと概要から抽出/
   ensure
     Aicoo::CtrArticleProposal.define_singleton_method(:new, original_new) if original_new
