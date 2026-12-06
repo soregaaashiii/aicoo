@@ -678,7 +678,12 @@ class BusinessesControllerTest < ActionDispatch::IntegrationTest
       assert_select "a[href='https://suelog.jp/shops/1']", count: 0
       assert_select "a[href='https://suelog.jp/areas/namba']", text: "https://suelog.jp/areas/namba"
       assert_select "td", text: /店舗詳細の共通テンプレート.*1店舗/m
-      assert_select "td", text: /店舗詳細の共通title・meta description/
+      assert_select "td", text: /店舗名【確認済みの喫煙情報】.*現在の.*店舗名｜地域の業種/m
+      assert_select "td", text: /喫煙情報確認中/
+      assert_select "td", text: /28日後に変更前と比較/
+      assert_select "td", text: "参考・未登録"
+      assert_select "td", text: /検索結果の実際のタイトル・説明文はGSCデータからは確認できません/
+      assert_select "td", text: /タイトル案: 「難波.*ページの内容を表す言葉/m
       assert_select "td", text: /梅田 カフェ/
       assert_select "td", text: /表示回数が少なく/
       assert_select "td", text: "比較データ不足"

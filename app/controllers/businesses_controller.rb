@@ -151,6 +151,13 @@ class BusinessesController < ApplicationController
     end
     @action_candidate_ranking_mode = params[:action_candidate_ranking].presence_in(%w[overall access ctr]) || "overall"
     @ctr_search_opportunities = Aicoo::CtrSearchOpportunities.call(business: @business) if @action_candidate_ranking_mode == "ctr"
+    @ctr_search_opportunity_plans = if @ctr_search_opportunities
+      @ctr_search_opportunities.opportunities.first(50).index_with do |opportunity|
+        Aicoo::CtrSearchOpportunityPlanPresenter.new(opportunity, business: @business)
+      end
+    else
+      {}
+    end
     @ranked_action_candidates = if @action_candidate_ranking_mode == "access"
       @action_candidate_access_ranking = Aicoo::ActionCandidateAccessRanking.new(candidates: @action_candidates, business: @business)
       @action_candidate_access_ranking.call

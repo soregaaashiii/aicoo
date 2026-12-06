@@ -1921,7 +1921,7 @@
     <% if @action_candidate_ranking_mode == "access" %>
       <p>GSC・GA4をページ単位で統合し、利益ではなくアクセス増加の可能性が高い未完了候補から表示しています。</p>
     <% elsif @action_candidate_ranking_mode == "ctr" %>
-      <p>GSCの表示回数・現在CTR・平均順位から、利益やCVではなくCTR改善による追加クリックが大きい未完了候補から表示しています。</p>
+      <p>GSCの表示回数・CTR・掲載順位をもとに、検索結果を改善する作業を確認します。</p>
     <% else %>
       <p>この事業の全候補を、最終スコア順に表示しています。</p>
     <% end %>
@@ -1943,27 +1943,32 @@
   </nav>
 
   <% if @action_candidate_ranking_mode == "ctr" %>
-    <h3>検索結果ごとのCTR改善候補</h3>
+    <h3>検索データから見つけたCTR改善候補</h3>
     <% if @ctr_search_opportunities.opportunities.any? %>
-      <p>GSC保存データ: <%= @ctr_search_opportunities.start_date %>〜<%= @ctr_search_opportunities.end_date %>。店舗詳細は共通テンプレート単位、その他は同じ順位帯の検索結果との比較です。参考クリック差は保証値ではありません。最大50件を表示しています。</p>
+      <p>GSC保存データ: <%= @ctr_search_opportunities.start_date %>〜<%= @ctr_search_opportunities.end_date %>。この一覧は未登録の参考候補です。店舗詳細は共通テンプレート単位、その他は同じ順位帯の検索結果との比較です。クリック差は保証値ではありません。最大50件を表示しています。</p>
       <div class="table-wrap">
         <table class="action-candidate-table">
-          <thead><tr><th>順位</th><th>検索語・対象ページ</th><th>具体策</th><th>表示 / クリック</th><th>現在CTR</th><th>同順位帯の参考CTR</th><th>参考クリック差</th></tr></thead>
+          <thead><tr><th>順位</th><th>行動タイトル・根拠</th><th>具体策</th><th>改善後・確認方法</th><th>現在CTR</th><th>参考CTR</th><th>参考クリック差</th><th>状態</th></tr></thead>
           <tbody>
             <% @ctr_search_opportunities.opportunities.first(50).each_with_index do |opportunity, index| %>
+              <% plan = @ctr_search_opportunity_plans.fetch(opportunity) %>
               <tr>
                 <td data-label="順位"><%= opportunity.kind == :shop_template ? "参考" : index + (@ctr_search_opportunities.opportunities.first.kind == :shop_template ? 0 : 1) %></td>
-                <% if opportunity.kind == :shop_template %>
-                  <td data-label="検索語・対象ページ"><strong>店舗詳細の共通テンプレート</strong><br>対象: <%= opportunity.page_count %>店舗の保存済み検索データ<br><small>検索語の例: <%= opportunity.example_queries.join(" / ") %></small></td>
-                  <td data-label="具体策">店舗詳細の共通title・meta descriptionで、店舗名・地域・喫煙情報の表示を確認し、確認済み情報だけが検索結果に伝わるよう見直す。</td>
-                <% else %>
-                  <td data-label="検索語・対象ページ"><strong><%= opportunity.query %></strong><br><%= link_to opportunity.url, opportunity.url, target: "_blank", rel: "noopener noreferrer" %></td>
-                  <td data-label="具体策">「<%= opportunity.query %>」の検索意図と対象ページの内容を確認し、内容に合うtitle・meta descriptionへ見直す。</td>
-                <% end %>
-                <td data-label="表示 / クリック"><%= number_with_delimiter(opportunity.impressions.to_i) %> / <%= number_with_delimiter(opportunity.clicks.to_i) %><% if opportunity.sample_warning %><br><small>表示回数が少なく、判断には追加データが必要です。</small><% end %></td>
+                <td class="wide-text" data-label="行動タイトル・根拠">
+                  <strong><%= plan.title %></strong><br>
+                  <small>現状: <%= plan.current_state_label %></small><br>
+                  <small>GSC: 表示 <%= number_with_delimiter(opportunity.impressions.to_i) %>回 / クリック <%= number_with_delimiter(opportunity.clicks.to_i) %>回<% if opportunity.sample_warning %>（表示回数が少なく、判断には追加データが必要です）<% end %></small>
+                </td>
+                <td class="wide-text" data-label="具体策">
+                  <strong>対象:</strong>
+                  <% if opportunity.url.present? %><%= link_to plan.target_label, opportunity.url, target: "_blank", rel: "noopener noreferrer" %><% else %><%= plan.target_label %><% end %>
+                  <ol class="compact-list"><% plan.steps.each do |step| %><li><%= step %></li><% end %></ol>
+                </td>
+                <td class="wide-text" data-label="改善後・確認方法">改善効果は実施後に確認<br><small><%= plan.completion_label %></small></td>
                 <td data-label="現在CTR"><%= number_to_percentage(opportunity.ctr * 100, precision: 2) %></td>
-                <td data-label="同順位帯の参考CTR"><%= opportunity.kind == :shop_template ? "未算定" : (opportunity.benchmark_ctr ? number_to_percentage(opportunity.benchmark_ctr * 100, precision: 2) : "比較データ不足") %></td>
+                <td data-label="参考CTR"><%= opportunity.kind == :shop_template ? "未算定" : (opportunity.benchmark_ctr ? number_to_percentage(opportunity.benchmark_ctr * 100, precision: 2) : "比較データ不足") %></td>
                 <td data-label="参考クリック差"><%= opportunity.additional_clicks ? "#{number_with_precision(opportunity.additional_clicks, precision: 1)}クリック" : "算定不可" %></td>
+                <td data-label="状態">参考・未登録</td>
               </tr>
             <% end %>
           </tbody>
