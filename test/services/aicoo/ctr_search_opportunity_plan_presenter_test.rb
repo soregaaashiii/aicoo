@@ -27,13 +27,14 @@ module Aicoo
       assert_not_includes plan.steps.join, "喫煙情報"
     end
 
-    test "page title is explicitly a draft and requires matching page content" do
+    test "search query is not presented as the article title" do
       business = businesses(:cards)
       plan = CtrSearchOpportunityPlanPresenter.new(opportunity(kind: :page, url: "https://example.com/article", query: "梅田 カフェ"), business: business)
 
       assert_equal "https://example.com/article", plan.target_label
-      assert_includes plan.steps.join, "タイトル案"
-      assert_includes plan.steps.join, "ページにない内容は書かない"
+      assert_equal "対象ページの検索結果を見直す", plan.title
+      assert_includes plan.steps.join, "検索語は記事名ではありません"
+      assert_not_includes plan.steps.join, "ページの内容を表す言葉"
       assert_includes plan.current_state_label, "確認できません"
     end
   end

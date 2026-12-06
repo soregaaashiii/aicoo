@@ -1,6 +1,6 @@
 class BusinessesController < ApplicationController
   before_action :set_business, only: %i[
-    show edit update destroy generate_ai_candidates import_google_api import_gsc import_ga4
+    show edit update destroy generate_ai_candidates import_google_api import_gsc import_ga4 ctr_article_proposal
     google_settings update_google_settings
     update_data_source_settings promote_to_mvp promote_to_production promote_to_scaling update_resource_status
     restore permanently_destroy move
@@ -121,6 +121,25 @@ class BusinessesController < ApplicationController
   end
 
   # GET /businesses/1 or /businesses/1.json
+  def ctr_article_proposal
+    params[:action_candidate_ranking] = "ctr"
+    show
+    opportunity = @ctr_search_opportunities.opportunities.first(50).find do |entry|
+      entry.kind == :page && entry.url == params[:target_url].to_s && entry.query == params[:search_query].to_s
+    end
+    if opportunity
+      @ctr_article_proposal_target = [ opportunity.url, opportunity.query ]
+      begin
+        @ctr_article_proposal = Aicoo::CtrArticleProposal.new(business: @business, opportunity:).call
+      rescue Aicoo::CtrArticleProposal::Error => e
+        @ctr_article_proposal_error = e.message
+      end
+    else
+      flash.now[:alert] = "対象の検索データを確認できません。画面を更新して再度お試しください。"
+    end
+    render :show
+  end
+
   def show
     @business_prototypes = @business.business_prototypes.recent.to_a
     @action_candidates = @business.action_candidates

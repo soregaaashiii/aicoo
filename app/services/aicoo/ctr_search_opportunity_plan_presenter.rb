@@ -8,11 +8,17 @@ module Aicoo
     end
 
     def title
-      shop_template? ? "店舗詳細の検索結果を共通で見直す" : "「#{opportunity.query}」の検索結果を見直す"
+      shop_template? ? "店舗詳細の検索結果を共通で見直す" : "対象ページの検索結果を見直す"
     end
 
     def target_label
       shop_template? ? "店舗詳細の共通テンプレート（保存済みデータ #{opportunity.page_count}店舗）" : opportunity.url
+    end
+
+    def article?
+      !shop_template? && URI.parse(opportunity.url.to_s).path.match?(%r{\A/articles/[^/]+/?\z})
+    rescue URI::InvalidURIError
+      false
     end
 
     def current_state_label
@@ -40,8 +46,8 @@ module Aicoo
       else
         [
           "対象ページと「#{opportunity.query}」の検索結果を開き、現在表示されているタイトル・説明文とページ内容を確認する。",
-          "タイトル案: 「#{opportunity.query}｜ページの内容を表す言葉｜#{business.name}」。検索語が内容と一致する場合だけ使い、ページにない内容は書かない。",
-          "説明文に、対象ページで確認できる内容と、その検索語で探している人に役立つ情報を具体的に入れる。"
+          "検索語は記事名ではありません。記事のテーマと異なる店舗名などを記事全体のタイトルにしない。",
+          "ページの内容からタイトルと説明文を作成し、本文にない内容が含まれていないか確認する。"
         ]
       end
     end

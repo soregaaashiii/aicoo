@@ -683,7 +683,8 @@ class BusinessesControllerTest < ActionDispatch::IntegrationTest
       assert_select "td", text: /28日後に変更前と比較/
       assert_select "td", text: "参考・未登録"
       assert_select "td", text: /検索結果の実際のタイトル・説明文はGSCデータからは確認できません/
-      assert_select "td", text: /タイトル案: 「難波.*ページの内容を表す言葉/m
+      assert_select "td", text: /検索語（記事名ではありません）: 難波 居酒屋/
+      assert_select "td", text: /検索語は記事名ではありません/
       assert_select "td", text: /梅田 カフェ/
       assert_select "td", text: /表示回数が少なく/
       assert_select "td", text: "比較データ不足"
@@ -691,6 +692,36 @@ class BusinessesControllerTest < ActionDispatch::IntegrationTest
     assert_empty writes
   ensure
     ActiveSupport::Notifications.unsubscribe(subscriber) if subscriber
+  end
+
+  test "ctr article proposal uses selected search result and displays actual article title" do
+    @business.update!(gsc_site_url: "sc-domain:suelog.jp")
+    source = @business.data_sources.create!(source_type: "gsc", name: "GSC")
+    source.data_imports.create!(filename: "gsc.csv", imported_at: Time.current, processed_text: <<~CSV)
+      date,query,page,clicks,impressions,position
+      2026-12-01,aqua シーシャバー 大阪梅田店,https://suelog.jp/articles/umeda-shisha-bar-matome,0,1,8
+    CSV
+    fake = Struct.new(:call).new({ article_title: "梅田のシーシャバーまとめ", title: "梅田のシーシャバーまとめ｜選び方", description: "梅田のお店を紹介します。", evidence: "梅田のお店を紹介", query_relevance: "different" })
+    original_new = Aicoo::CtrArticleProposal.method(:new)
+    Aicoo::CtrArticleProposal.define_singleton_method(:new) { |**| fake }
+    post ctr_article_proposal_business_url(@business), params: { target_url: "https://suelog.jp/articles/umeda-shisha-bar-matome", search_query: "aqua シーシャバー 大阪梅田店" }
+
+    assert_response :success
+    assert_select "#business-action-candidates" do
+      assert_select "td", text: /検索語（記事名ではありません）: aqua/
+      assert_select "td", text: /実際の記事名: 梅田のシーシャバーまとめ.*タイトル案: 梅田のシーシャバーまとめ｜選び方.*説明文案: 梅田のお店を紹介/m
+      assert_select "td", text: /検索語は記事全体の主題とは異なります/
+      assert_select "td", text: /参考・未登録/
+      assert_select "td", text: /ページの内容を表す言葉/, count: 0
+    end
+  ensure
+    Aicoo::CtrArticleProposal.define_singleton_method(:new, original_new) if original_new
+  end
+
+  test "ctr article proposal refuses targets absent from saved search data" do
+    post ctr_article_proposal_business_url(@business), params: { target_url: "https://example.com/articles/test", search_query: "test" }
+    assert_response :success
+    assert_includes response.body, "対象の検索データを確認できません"
   end
 
   test "show keeps the overall action candidate ranking as the default" do
