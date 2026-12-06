@@ -56,5 +56,20 @@ module Aicoo
       assert_raises(CtrArticleProposal::Error) { CtrArticleProposal.new(business: @business, opportunity: @opportunity, fetcher: @fetcher, client: @client).call }
       assert_empty @fetcher.calls
     end
+
+    test "distinguishes fetch timeouts and missing articles" do
+      [
+        [ "fetch failed: Net::ReadTimeout", "タイムアウト" ],
+        [ "HTTP 404", "HTTP 404" ]
+      ].each do |reason, expected|
+        failing_fetcher = Object.new
+        failing_fetcher.define_singleton_method(:get) { |*, **| raise PublicHttpFetcher::Error, reason }
+        error = assert_raises(CtrArticleProposal::Error) do
+          CtrArticleProposal.new(business: @business, opportunity: @opportunity, fetcher: failing_fetcher, client: @client).call
+        end
+        assert_includes error.message, expected
+      end
+      assert_empty @client.prompts
+    end
   end
 end

@@ -71,8 +71,15 @@ module Aicoo
       { article_title: heading, title:, description:, evidence:, query_relevance: relevance }
     rescue URI::InvalidURIError
       raise Error, "対象記事のURLを確認できません。"
-    rescue Aicoo::PublicHttpFetcher::Error
-      raise Error, "記事を取得できませんでした。公開状態を確認してください。"
+    rescue Aicoo::PublicHttpFetcher::Error => e
+      message = if e.message.match?(/(?:Timeout|timed out)/i)
+        "公開記事への接続がタイムアウトしました。記事の表示を確認してから再試行してください。"
+      elsif e.message.match?(/\AHTTP 404\z/)
+        "公開記事が見つかりません（HTTP 404）。記事のURLと公開状態を確認してください。"
+      else
+        "記事を取得できませんでした。公開状態を確認してください。"
+      end
+      raise Error, message
     rescue OpenaiResponsesClient::MissingApiKeyError
       raise Error, "AI接続が未設定のため、記事に基づく案を作成できません。"
     rescue OpenaiResponsesClient::Error, Timeout::Error, SocketError, SystemCallError, KeyError, TypeError
