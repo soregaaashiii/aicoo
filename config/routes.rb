@@ -162,6 +162,7 @@ Rails.application.routes.draw do
   get "judge/action_predictions", to: "admin/aicoo_judge#action_predictions", as: :judge_action_predictions
 
   resources :businesses do
+    get :ctr_opportunity, on: :member
     post :ctr_article_proposal, on: :member
     get :deleted, on: :collection
     patch :bulk_delete, on: :collection

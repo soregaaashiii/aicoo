@@ -1,6 +1,6 @@
 class BusinessesController < ApplicationController
   before_action :set_business, only: %i[
-    show edit update destroy generate_ai_candidates import_google_api import_gsc import_ga4 ctr_article_proposal
+    show edit update destroy generate_ai_candidates import_google_api import_gsc import_ga4 ctr_article_proposal ctr_opportunity
     google_settings update_google_settings
     update_data_source_settings promote_to_mvp promote_to_production promote_to_scaling update_resource_status
     restore permanently_destroy move
@@ -120,26 +120,26 @@ class BusinessesController < ApplicationController
                 status: :see_other
   end
 
-  # GET /businesses/1 or /businesses/1.json
-  def ctr_article_proposal
-    params[:action_candidate_ranking] = "ctr"
-    show
-    opportunity = @ctr_search_opportunities.opportunities.first(50).find do |entry|
-      entry.kind == :page && entry.url == params[:target_url].to_s && entry.query == params[:search_query].to_s
-    end
-    if opportunity
-      @ctr_article_proposal_target = [ opportunity.url, opportunity.query ]
-      begin
-        @ctr_article_proposal = Aicoo::CtrArticleProposal.new(business: @business, opportunity:).call
-      rescue Aicoo::CtrArticleProposal::Error => e
-        @ctr_article_proposal_error = e.message
-      end
-    else
-      flash.now[:alert] = "対象の検索データを確認できません。画面を更新して再度お試しください。"
-    end
-    render :show
+  def ctr_opportunity
+    load_ctr_opportunity
+    render :ctr_opportunity, status: :not_found unless @ctr_opportunity
   end
 
+  def ctr_article_proposal
+    load_ctr_opportunity
+    unless @ctr_opportunity && @ctr_opportunity.kind == :page && @ctr_plan.article?
+      @ctr_opportunity = nil
+      return render :ctr_opportunity, status: :not_found
+    end
+
+    @ctr_article_proposal = Aicoo::CtrArticleProposal.new(business: @business, opportunity: @ctr_opportunity).call
+    render :ctr_opportunity
+  rescue Aicoo::CtrArticleProposal::Error => e
+    @ctr_article_proposal_error = e.message
+    render :ctr_opportunity
+  end
+
+  # GET /businesses/1 or /businesses/1.json
   def show
     @business_prototypes = @business.business_prototypes.recent.to_a
     @action_candidates = @business.action_candidates
@@ -691,6 +691,18 @@ class BusinessesController < ApplicationController
   end
 
   private
+
+  def load_ctr_opportunity
+    @ctr_search_opportunities = Aicoo::CtrSearchOpportunities.call(business: @business)
+    @ctr_opportunity = @ctr_search_opportunities.opportunities.first(50).find do |entry|
+      if params[:kind] == "shop_template"
+        entry.kind == :shop_template
+      else
+        entry.kind == :page && entry.url == params[:target_url].to_s && entry.query == params[:search_query].to_s
+      end
+    end
+    @ctr_plan = Aicoo::CtrSearchOpportunityPlanPresenter.new(@ctr_opportunity, business: @business) if @ctr_opportunity
+  end
 
     def create_registration_v2
       values = business_registration_params

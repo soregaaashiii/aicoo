@@ -1948,46 +1948,20 @@
       <p>GSC保存データ: <%= @ctr_search_opportunities.start_date %>〜<%= @ctr_search_opportunities.end_date %>。この一覧は未登録の参考候補です。店舗詳細は共通テンプレート単位、その他は同じ順位帯の検索結果との比較です。クリック差は保証値ではありません。最大50件を表示しています。</p>
       <div class="table-wrap">
         <table class="action-candidate-table">
-          <thead><tr><th>順位</th><th>行動タイトル・根拠</th><th>具体策</th><th>改善後・確認方法</th><th>現在CTR</th><th>参考CTR</th><th>参考クリック差</th><th>状態</th></tr></thead>
+          <thead><tr><th>順位</th><th>行動候補</th><th>対象・検索語</th><th>GSC</th><th>現在CTR</th><th>参考CTR</th><th>参考クリック差</th><th>状態</th></tr></thead>
           <tbody>
             <% @ctr_search_opportunities.opportunities.first(50).each_with_index do |opportunity, index| %>
               <% plan = @ctr_search_opportunity_plans.fetch(opportunity) %>
               <tr>
                 <td data-label="順位"><%= opportunity.kind == :shop_template ? "参考" : index + (@ctr_search_opportunities.opportunities.first.kind == :shop_template ? 0 : 1) %></td>
-                <td class="wide-text" data-label="行動タイトル・根拠">
-                  <strong><%= plan.title %></strong><br>
-                  <small>現状: <%= plan.current_state_label %></small><br>
-                  <% if opportunity.kind == :page %><small>検索語（記事名ではありません）: <%= opportunity.query %></small><br><% end %>
-                  <small>GSC: 表示 <%= number_with_delimiter(opportunity.impressions.to_i) %>回 / クリック <%= number_with_delimiter(opportunity.clicks.to_i) %>回<% if opportunity.sample_warning %>（表示回数が少なく、判断には追加データが必要です）<% end %></small>
+                <td class="wide-text" data-label="行動候補">
+                  <strong><%= link_to plan.title, ctr_opportunity_business_path(@business, kind: opportunity.kind, target_url: opportunity.url, search_query: opportunity.query) %></strong>
                 </td>
-                <td class="wide-text" data-label="具体策">
-                  <strong>対象:</strong>
+                <td class="wide-text" data-label="対象・検索語">
                   <% if opportunity.url.present? %><%= link_to plan.target_label, opportunity.url, target: "_blank", rel: "noopener noreferrer" %><% else %><%= plan.target_label %><% end %>
-                  <ol class="compact-list"><% plan.steps.each do |step| %><li><%= step %></li><% end %></ol>
-                  <% if plan.article? %>
-                    <%= form_with url: ctr_article_proposal_business_path(@business, anchor: "business-action-candidates"), method: :post, data: { turbo: false, aicoo_loading_label: "記事を読み込み、SEO案を作成中..." } do |form| %>
-                      <%= form.hidden_field :target_url, value: opportunity.url %>
-                      <%= form.hidden_field :search_query, value: opportunity.query %>
-                      <%= form.submit "記事からSEOタイトル・メタディスクリプション案を作成" %>
-                    <% end %>
-                    <% if @ctr_article_proposal_target == [opportunity.url, opportunity.query] %>
-                      <% if @ctr_article_proposal_error.present? %>
-                        <p role="alert"><%= @ctr_article_proposal_error %></p>
-                      <% elsif @ctr_article_proposal.present? %>
-                        <% if @ctr_article_proposal[:warning].present? %><p role="status"><%= @ctr_article_proposal[:warning] %></p><% end %>
-                        <p><strong>実際の記事名:</strong> <%= @ctr_article_proposal[:article_title] %><br>
-                          <strong>現在のSEOタイトル（公開HTML）:</strong> <%= @ctr_article_proposal[:current_seo_title].presence || "未確認" %><br>
-                          <strong>現在のメタディスクリプション（公開HTML）:</strong> <%= @ctr_article_proposal[:current_meta_description].presence || "未確認" %><br>
-                          <strong>SEOタイトル案:</strong> <%= @ctr_article_proposal[:title].presence || "記事名が長いため要確認" %><br>
-                          <strong>メタディスクリプション案:</strong> <%= @ctr_article_proposal[:description].presence || "本文から適切な案を抽出できませんでした" %><% if @ctr_article_proposal[:description_unchanged] %>（現在値のまま・改善案は未生成）<% end %><br>
-                          <strong>記事内の根拠:</strong> <%= @ctr_article_proposal[:evidence] %></p>
-                        <% if @ctr_article_proposal[:query_relevance] == "different" %><p>この検索語は記事全体の主題とは異なります。</p><% elsif @ctr_article_proposal[:query_relevance] == "uncertain" %><p>検索語と記事の関連は確認が必要です。</p><% end %>
-                        <small>現在値は公開HTMLから取得しています。検索結果ではGoogleが別の文章を表示する場合があります。<%= @ctr_article_proposal[:draft_source] == :article ? "暫定案は記事の見出しと概要から抽出したもので、CTR改善を保証しません。" : "AI案は下書きです。" %>記事内容に合うか確認してください。保存や公開はされていません。</small>
-                      <% end %>
-                    <% end %>
-                  <% end %>
+                  <% if opportunity.kind == :page %><br><small>検索語: <%= opportunity.query %></small><% end %>
                 </td>
-                <td class="wide-text" data-label="改善後・確認方法">改善効果は実施後に確認<br><small><%= plan.completion_label %></small></td>
+                <td data-label="GSC">表示 <%= number_with_delimiter(opportunity.impressions.to_i) %>回 / クリック <%= number_with_delimiter(opportunity.clicks.to_i) %>回<% if opportunity.sample_warning %><br><small>表示回数が少なく、判断には追加データが必要です</small><% end %></td>
                 <td data-label="現在CTR"><%= number_to_percentage(opportunity.ctr * 100, precision: 2) %></td>
                 <td data-label="参考CTR"><%= opportunity.kind == :shop_template ? "未算定" : (opportunity.benchmark_ctr ? number_to_percentage(opportunity.benchmark_ctr * 100, precision: 2) : "比較データ不足") %></td>
                 <td data-label="参考クリック差"><%= opportunity.additional_clicks ? "#{number_with_precision(opportunity.additional_clicks, precision: 1)}クリック" : "算定不可" %></td>

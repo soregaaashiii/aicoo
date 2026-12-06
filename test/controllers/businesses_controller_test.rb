@@ -678,15 +678,11 @@ class BusinessesControllerTest < ActionDispatch::IntegrationTest
       assert_select "a[href='https://suelog.jp/shops/1']", count: 0
       assert_select "a[href='https://suelog.jp/areas/namba']", text: "https://suelog.jp/areas/namba"
       assert_select "td", text: /店舗詳細の共通テンプレート.*1店舗/m
-      assert_select "td", text: /店舗名【確認済みの喫煙情報】.*現在の.*店舗名｜地域の業種/m
-      assert_select "td", text: /喫煙情報確認中/
-      assert_select "td", text: /28日後に変更前と比較/
       assert_select "td", text: "参考・未登録"
-      assert_select "td", text: /検索結果の実際のタイトル・説明文はGSCデータからは確認できません/
-      assert_select "td", text: /検索語（記事名ではありません）: 難波 居酒屋/
-      assert_select "strong", text: "検索語「難波 居酒屋」で表示されたページ（/areas/namba）のCTRを見直す"
-      assert_select "td", text: /検索語は記事名ではありません/
-      assert_select "td", text: /梅田 カフェ/
+      assert_select "td", text: /検索語: 難波 居酒屋/
+      assert_select "a[href=?]", ctr_opportunity_business_path(@business, kind: "page", target_url: "https://suelog.jp/areas/namba", search_query: "難波 居酒屋"), text: "検索語「難波 居酒屋」で表示されたページ（/areas/namba）のCTRを見直す"
+      assert_select "a[href=?]", ctr_opportunity_business_path(@business, kind: "shop_template"), text: "店舗詳細の検索結果を共通で見直す"
+      assert_select "form[action=?]", ctr_article_proposal_business_path(@business), count: 0
       assert_select "td", text: /表示回数が少なく/
       assert_select "td", text: "比較データ不足"
     end
@@ -708,13 +704,17 @@ class BusinessesControllerTest < ActionDispatch::IntegrationTest
     post ctr_article_proposal_business_url(@business), params: { target_url: "https://suelog.jp/articles/umeda-shisha-bar-matome", search_query: "aqua シーシャバー 大阪梅田店" }
 
     assert_response :success
-    assert_select "#business-action-candidates" do
-      assert_select "td", text: /検索語（記事名ではありません）: aqua/
-      assert_select "strong", text: "検索語「aqua シーシャバー 大阪梅田店」で表示されたページ（/articles/umeda-shisha-bar-matome）のCTRを見直す"
-      assert_select "td", text: /実際の記事名: 梅田のシーシャバーまとめ.*現在のSEOタイトル（公開HTML）: 現在のSEOタイトル.*現在のメタディスクリプション（公開HTML）: 現在のメタ説明.*SEOタイトル案: 梅田のシーシャバーまとめ｜選び方.*メタディスクリプション案: 梅田のお店を紹介/m
-      assert_select "td", text: /検索語は記事全体の主題とは異なります/
-      assert_select "td", text: /参考・未登録/
-      assert_select "td", text: /ページの内容を表す言葉/, count: 0
+    assert_select "#ctr-opportunity-detail" do
+      assert_select "p", text: /検索語（記事名ではありません）: aqua/
+      assert_select "h1", text: "検索語「aqua シーシャバー 大阪梅田店」で表示されたページ（/articles/umeda-shisha-bar-matome）のCTRを見直す"
+      assert_select "p", text: /実際の記事名: 梅田のシーシャバーまとめ/
+      assert_select "p", text: /SEOタイトル（公開HTML）:.*現在のSEOタイトル/m
+      assert_select "p", text: /メタディスクリプション（公開HTML）:.*現在のメタ説明/m
+      assert_select "p", text: /SEOタイトル案:.*梅田のシーシャバーまとめ｜選び方/m
+      assert_select "p", text: /メタディスクリプション案:.*梅田のお店を紹介/m
+      assert_select "p", text: /検索語は記事全体の主題とは異なります/
+      assert_select "p", text: /参考・未登録/
+      assert_select "p", text: /ページの内容を表す言葉/, count: 0
     end
   ensure
     Aicoo::CtrArticleProposal.define_singleton_method(:new, original_new) if original_new
@@ -722,7 +722,7 @@ class BusinessesControllerTest < ActionDispatch::IntegrationTest
 
   test "ctr article proposal refuses targets absent from saved search data" do
     post ctr_article_proposal_business_url(@business), params: { target_url: "https://example.com/articles/test", search_query: "test" }
-    assert_response :success
+    assert_response :not_found
     assert_includes response.body, "対象の検索データを確認できません"
   end
 
@@ -739,9 +739,66 @@ class BusinessesControllerTest < ActionDispatch::IntegrationTest
     post ctr_article_proposal_business_url(@business), params: { target_url: "https://suelog.jp/articles/example", search_query: "梅田 カフェ" }
 
     assert_response :success
-    assert_select "#business-action-candidates td", text: /AI応答が時間内に完了しなかった/
-    assert_select "#business-action-candidates td", text: /現在値のまま・改善案は未生成/
-    assert_select "#business-action-candidates td", text: /暫定案は記事の見出しと概要から抽出/
+    assert_select "#ctr-opportunity-detail p", text: /AI応答が時間内に完了しなかった/
+    assert_select "#ctr-opportunity-detail p", text: /現在値のまま・改善案は未生成/
+    assert_select "#ctr-opportunity-detail p", text: /暫定案は記事の見出しと概要から抽出/
+  ensure
+    Aicoo::CtrArticleProposal.define_singleton_method(:new, original_new) if original_new
+  end
+
+  test "ctr opportunity detail uses saved data without generating a proposal" do
+    @business.update!(gsc_site_url: "sc-domain:suelog.jp")
+    source = @business.data_sources.create!(source_type: "gsc", name: "GSC")
+    source.data_imports.create!(filename: "gsc.csv", imported_at: Time.current, processed_text: <<~CSV)
+      date,query,page,clicks,impressions,position
+      2026-12-01,梅田 居酒屋 喫煙可,https://suelog.jp/articles/example,1,100,8
+    CSV
+    original_new = Aicoo::CtrArticleProposal.method(:new)
+    Aicoo::CtrArticleProposal.define_singleton_method(:new) { |**| flunk("GET must not fetch or generate a proposal") }
+
+    get ctr_opportunity_business_url(@business), params: { kind: "page", target_url: "https://suelog.jp/articles/example", search_query: "梅田 居酒屋 喫煙可" }
+    assert_response :success
+    assert_select "#ctr-opportunity-detail h1", text: /梅田 居酒屋 喫煙可/
+    assert_select "#ctr-opportunity-detail form[action=?]", ctr_article_proposal_business_path(@business), count: 1
+    assert_select "#ctr-opportunity-detail", text: /SEOタイトル案:/, count: 0
+
+    get ctr_opportunity_business_url(@business), params: { kind: "page", target_url: "https://suelog.jp/articles/example", search_query: "別の検索語" }
+    assert_response :not_found
+  ensure
+    Aicoo::CtrArticleProposal.define_singleton_method(:new, original_new) if original_new
+  end
+
+  test "ctr shop template detail preserves shared guidance" do
+    @business.update!(gsc_site_url: "sc-domain:suelog.jp")
+    source = @business.data_sources.create!(source_type: "gsc", name: "GSC")
+    source.data_imports.create!(filename: "gsc.csv", imported_at: Time.current, processed_text: <<~CSV)
+      date,query,page,clicks,impressions,position
+      2026-12-01,梅田 カフェ,https://suelog.jp/shops/1,0,6,9
+    CSV
+
+    get ctr_opportunity_business_url(@business), params: { kind: "shop_template" }
+    assert_response :success
+    assert_select "#ctr-opportunity-detail h1", text: "店舗詳細の検索結果を共通で見直す"
+    assert_select "#ctr-opportunity-detail li", text: /喫煙情報確認中/
+    assert_select "#ctr-opportunity-detail form[action=?]", ctr_article_proposal_business_path(@business), count: 0
+  end
+
+  test "ctr proposal failures remain on the selected detail" do
+    @business.update!(gsc_site_url: "sc-domain:suelog.jp")
+    source = @business.data_sources.create!(source_type: "gsc", name: "GSC")
+    source.data_imports.create!(filename: "gsc.csv", imported_at: Time.current, processed_text: <<~CSV)
+      date,query,page,clicks,impressions,position
+      2026-12-01,梅田 カフェ,https://suelog.jp/articles/example,0,1,8
+    CSV
+    fake = Object.new
+    fake.define_singleton_method(:call) { raise Aicoo::CtrArticleProposal::Error, "記事の取得に失敗しました" }
+    original_new = Aicoo::CtrArticleProposal.method(:new)
+    Aicoo::CtrArticleProposal.define_singleton_method(:new) { |**| fake }
+
+    post ctr_article_proposal_business_url(@business), params: { target_url: "https://suelog.jp/articles/example", search_query: "梅田 カフェ" }
+    assert_response :success
+    assert_select "#ctr-opportunity-detail [role=alert]", text: "記事の取得に失敗しました"
+    assert_select "#ctr-opportunity-detail form[action=?]", ctr_article_proposal_business_path(@business), count: 1
   ensure
     Aicoo::CtrArticleProposal.define_singleton_method(:new, original_new) if original_new
   end

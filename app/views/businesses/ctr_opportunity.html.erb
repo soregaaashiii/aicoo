@@ -1,0 +1,63 @@
+<% content_for :title, "#{@business.name} - CTR改善候補" %>
+
+<div class="aicoo-page" id="ctr-opportunity-detail">
+  <p><%= link_to "行動候補に戻る", business_path(@business, action_candidate_ranking: "ctr", anchor: "business-action-candidates") %></p>
+
+  <% if @ctr_opportunity %>
+    <section class="dashboard-section">
+      <p><%= @business.name %> / CTR改善候補</p>
+      <h1><%= @ctr_plan.title %></h1>
+      <p><strong>対象:</strong>
+        <% if @ctr_opportunity.url.present? %>
+          <%= link_to @ctr_plan.target_label, @ctr_opportunity.url, target: "_blank", rel: "noopener noreferrer" %>
+        <% else %>
+          <%= @ctr_plan.target_label %>
+        <% end %>
+      </p>
+      <% if @ctr_opportunity.kind == :page %>
+        <p><strong>検索語（記事名ではありません）:</strong> <%= @ctr_opportunity.query %></p>
+      <% end %>
+      <p><%= @ctr_plan.current_state_label %></p>
+      <p>GSC: 表示 <%= number_with_delimiter(@ctr_opportunity.impressions.to_i) %>回 / クリック <%= number_with_delimiter(@ctr_opportunity.clicks.to_i) %>回 / CTR <%= number_to_percentage(@ctr_opportunity.ctr * 100, precision: 2) %></p>
+      <% if @ctr_opportunity.sample_warning %><p>表示回数が少なく、判断には追加データが必要です。</p><% end %>
+      <p>参考CTR: <%= @ctr_opportunity.kind == :shop_template ? "未算定" : (@ctr_opportunity.benchmark_ctr ? number_to_percentage(@ctr_opportunity.benchmark_ctr * 100, precision: 2) : "比較データ不足") %> / 参考クリック差: <%= @ctr_opportunity.additional_clicks ? "#{number_with_precision(@ctr_opportunity.additional_clicks, precision: 1)}クリック" : "算定不可" %> / 参考・未登録</p>
+    </section>
+
+    <section class="dashboard-section">
+      <h2>実施内容</h2>
+      <ol><% @ctr_plan.steps.each do |step| %><li><%= step %></li><% end %></ol>
+      <h3>改善後の確認</h3>
+      <p><%= @ctr_plan.completion_label %></p>
+    </section>
+
+    <% if @ctr_plan.article? %>
+      <section class="dashboard-section">
+        <h2>SEOタイトル・メタディスクリプション</h2>
+        <% if @ctr_article_proposal_error.present? %><p role="alert"><%= @ctr_article_proposal_error %></p><% end %>
+        <% if @ctr_article_proposal.present? %>
+          <% if @ctr_article_proposal[:warning].present? %><p role="status"><%= @ctr_article_proposal[:warning] %></p><% end %>
+          <p><strong>実際の記事名:</strong> <%= @ctr_article_proposal[:article_title] %></p>
+          <h3>現在の設定</h3>
+          <p><strong>SEOタイトル（公開HTML）:</strong><br><%= @ctr_article_proposal[:current_seo_title].presence || "未確認" %></p>
+          <p><strong>メタディスクリプション（公開HTML）:</strong><br><%= @ctr_article_proposal[:current_meta_description].presence || "未確認" %></p>
+          <h3><%= @ctr_article_proposal[:draft_source] == :article ? "記事から抽出した暫定案" : "改善案" %></h3>
+          <p><strong>SEOタイトル案:</strong><br><%= @ctr_article_proposal[:title].presence || "記事名が長いため要確認" %></p>
+          <p><strong>メタディスクリプション案:</strong><br><%= @ctr_article_proposal[:description].presence || "本文から適切な案を抽出できませんでした" %><% if @ctr_article_proposal[:description_unchanged] %>（現在値のまま・改善案は未生成）<% end %></p>
+          <p><strong>記事内の根拠:</strong><br><%= @ctr_article_proposal[:evidence] %></p>
+          <% if @ctr_article_proposal[:query_relevance] == "different" %><p>この検索語は記事全体の主題とは異なります。</p><% elsif @ctr_article_proposal[:query_relevance] == "uncertain" %><p>検索語と記事の関連は確認が必要です。</p><% end %>
+          <p><small>現在値は公開HTMLから取得しています。検索結果ではGoogleが別の文章を表示する場合があります。<%= @ctr_article_proposal[:draft_source] == :article ? "暫定案は記事の見出しと概要から抽出したもので、CTR改善を保証しません。" : "AI案は下書きです。" %>記事内容に合うか確認してください。保存や公開はされていません。</small></p>
+        <% end %>
+        <%= form_with url: ctr_article_proposal_business_path(@business), method: :post, data: { turbo: false, aicoo_loading_label: "記事を読み込み、SEO案を作成中..." } do |form| %>
+          <%= form.hidden_field :target_url, value: @ctr_opportunity.url %>
+          <%= form.hidden_field :search_query, value: @ctr_opportunity.query %>
+          <%= form.submit(@ctr_article_proposal.present? ? "案を再作成" : "記事からSEOタイトル・メタディスクリプション案を作成") %>
+        <% end %>
+      </section>
+    <% end %>
+  <% else %>
+    <section class="dashboard-section">
+      <h1>CTR改善候補</h1>
+      <p role="alert">対象の検索データを確認できません。行動候補を更新して再度お試しください。</p>
+    </section>
+  <% end %>
+</div>
