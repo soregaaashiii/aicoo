@@ -675,8 +675,10 @@ class BusinessesControllerTest < ActionDispatch::IntegrationTest
 
     assert_response :success
     assert_select "#business-action-candidates" do
-      assert_select "a[href='https://suelog.jp/shops/1']", text: "https://suelog.jp/shops/1"
+      assert_select "a[href='https://suelog.jp/shops/1']", count: 0
       assert_select "a[href='https://suelog.jp/areas/namba']", text: "https://suelog.jp/areas/namba"
+      assert_select "td", text: /店舗詳細の共通テンプレート.*1店舗/m
+      assert_select "td", text: /店舗詳細の共通title・meta description/
       assert_select "td", text: /梅田 カフェ/
       assert_select "td", text: /表示回数が少なく/
       assert_select "td", text: "比較データ不足"
