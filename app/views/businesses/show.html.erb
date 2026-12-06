@@ -1974,14 +1974,15 @@
                       <% if @ctr_article_proposal_error.present? %>
                         <p role="alert"><%= @ctr_article_proposal_error %></p>
                       <% elsif @ctr_article_proposal.present? %>
+                        <% if @ctr_article_proposal[:warning].present? %><p role="status"><%= @ctr_article_proposal[:warning] %></p><% end %>
                         <p><strong>実際の記事名:</strong> <%= @ctr_article_proposal[:article_title] %><br>
                           <strong>現在のSEOタイトル（公開HTML）:</strong> <%= @ctr_article_proposal[:current_seo_title].presence || "未確認" %><br>
                           <strong>現在のメタディスクリプション（公開HTML）:</strong> <%= @ctr_article_proposal[:current_meta_description].presence || "未確認" %><br>
-                          <strong>SEOタイトル案:</strong> <%= @ctr_article_proposal[:title] %><br>
-                          <strong>メタディスクリプション案:</strong> <%= @ctr_article_proposal[:description] %><br>
+                          <strong>SEOタイトル案:</strong> <%= @ctr_article_proposal[:title].presence || "記事名が長いため要確認" %><br>
+                          <strong>メタディスクリプション案:</strong> <%= @ctr_article_proposal[:description].presence || "本文から適切な案を抽出できませんでした" %><% if @ctr_article_proposal[:description_unchanged] %>（現在値のまま・改善案は未生成）<% end %><br>
                           <strong>記事内の根拠:</strong> <%= @ctr_article_proposal[:evidence] %></p>
                         <% if @ctr_article_proposal[:query_relevance] == "different" %><p>この検索語は記事全体の主題とは異なります。</p><% elsif @ctr_article_proposal[:query_relevance] == "uncertain" %><p>検索語と記事の関連は確認が必要です。</p><% end %>
-                        <small>現在値は公開HTMLから取得しています。検索結果ではGoogleが別の文章を表示する場合があります。AI案は下書きです。記事内容に合うか確認してください。保存や公開はされていません。</small>
+                        <small>現在値は公開HTMLから取得しています。検索結果ではGoogleが別の文章を表示する場合があります。<%= @ctr_article_proposal[:draft_source] == :article ? "暫定案は記事の見出しと概要から抽出したもので、CTR改善を保証しません。" : "AI案は下書きです。" %>記事内容に合うか確認してください。保存や公開はされていません。</small>
                       <% end %>
                     <% end %>
                   <% end %>

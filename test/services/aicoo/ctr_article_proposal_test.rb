@@ -51,9 +51,13 @@ module Aicoo
       assert_equal "お店ごとの雰囲気や利用シーンを比較できるガイド", result[:evidence]
     end
 
-    test "rejects unsupported evidence rather than displaying a fabricated proposal" do
+    test "uses a clearly identified article fallback when AI evidence is unsupported" do
       @client.result["evidence"] = "本文にない根拠です"
-      assert_raises(CtrArticleProposal::Error) { CtrArticleProposal.new(business: @business, opportunity: @opportunity, fetcher: @fetcher, client: @client).call }
+      result = CtrArticleProposal.new(business: @business, opportunity: @opportunity, fetcher: @fetcher, client: @client).call
+      assert_equal :article, result[:draft_source]
+      assert_includes result[:warning], "根拠を満たさなかった"
+      assert_not_includes result[:evidence], "本文にない根拠です"
+      assert result[:description_unchanged]
     end
 
     test "does not call the model if the article is missing" do
@@ -65,13 +69,15 @@ module Aicoo
     test "does not use surrounding navigation or footer as article evidence" do
       html = <<~HTML
         <html><head><title>記事</title></head><body><article><h1>記事の見出し</h1>
-        <div class="article-body" data-article-body="true">この記事の本文では梅田のお店について説明しています。内容を確認するために十分な長さの本文を掲載しています。</div>
+        <div class="article-body" data-article-body="true">この記事の本文では梅田のお店について説明しています。内容を確認するために十分な長さの本文を掲載しています。お店を探す方に役立つ情報を紹介します。</div>
         <div>記事ではない周辺情報です。</div></article></body></html>
       HTML
       @fetcher.response = PublicHttpFetcher::Response.new(html.b, "text/html; charset=utf-8", 200, @opportunity.url)
       @client.result["evidence"] = "記事ではない周辺情報です。"
 
-      assert_raises(CtrArticleProposal::Error) { CtrArticleProposal.new(business: @business, opportunity: @opportunity, fetcher: @fetcher, client: @client).call }
+      result = CtrArticleProposal.new(business: @business, opportunity: @opportunity, fetcher: @fetcher, client: @client).call
+      assert_equal :article, result[:draft_source]
+      assert_not_includes result[:evidence], "記事ではない周辺情報です。"
     end
 
     test "refuses off-domain targets before making a request" do
@@ -93,6 +99,35 @@ module Aicoo
         assert_includes error.message, expected
       end
       assert_empty @client.prompts
+    end
+
+    test "AI timeout returns a draft based on the article summary, not a guessed claim" do
+      html = <<~HTML
+        <html><head><title>現在のSEOタイトル</title><meta name="description" content="現在の説明文です。"></head>
+        <body><article><header><h1>梅田の完全個室居酒屋10選</h1><p>梅田の完全個室で喫煙できる居酒屋を紹介します。接待やデートの店選びに役立つ情報をまとめました。</p></header>
+        <div data-article-body="true">梅田の居酒屋を紹介する記事です。掲載店の情報を確認してから利用するようにしてください。検索する方の参考となる情報をまとめています。</div></article></body></html>
+      HTML
+      @fetcher.response = PublicHttpFetcher::Response.new(html.b, "text/html; charset=utf-8", 200, @opportunity.url)
+      failing_client = Object.new
+      failing_client.define_singleton_method(:create_json) { |**| raise Timeout::Error }
+
+      result = CtrArticleProposal.new(business: @business, opportunity: @opportunity, fetcher: @fetcher, client: failing_client).call
+      assert_equal :article, result[:draft_source]
+      assert_equal "梅田の完全個室居酒屋10選", result[:title]
+      assert_equal "梅田の完全個室で喫煙できる居酒屋を紹介します。接待やデートの店選びに役立つ情報をまとめました。", result[:description]
+      assert_includes result[:warning], "時間内に完了しなかった"
+      assert_not result[:description_unchanged]
+    end
+
+    test "distinguishes AI authorization and rate limits without exposing API response bodies" do
+      [ [ "401", "認証または権限" ], [ "429", "利用制限または利用枠" ] ].each do |status, expected|
+        failing_client = Object.new
+        failing_client.define_singleton_method(:create_json) { |**| raise OpenaiResponsesClient::Error, "OpenAI API error: #{status} secret-response" }
+        result = CtrArticleProposal.new(business: @business, opportunity: @opportunity, fetcher: @fetcher, client: failing_client).call
+        assert_includes result[:warning], expected
+        assert_not_includes result[:warning], "secret-response"
+        assert_equal :article, result[:draft_source]
+      end
     end
   end
 end

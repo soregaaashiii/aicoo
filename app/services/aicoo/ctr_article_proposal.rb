@@ -7,6 +7,7 @@ module Aicoo
     class Error < StandardError; end
 
     ARTICLE_FETCH_TIMEOUT = 45
+    AI_TIMEOUT = 12
 
     SCHEMA = {
       type: "object", additionalProperties: false,
@@ -48,6 +49,7 @@ module Aicoo
         "article_title" => heading,
         "current_title" => document.at_css("title")&.text.to_s.squish.first(300),
         "current_description" => document.at_css('meta[name="description"]')&.[]("content").to_s.squish.first(500),
+        "article_summary" => article.css("header p").map { |node| node.text.squish.delete("*") }.find { |text| text.length >= 25 && !text.start_with?("公開日:", "公開日：") }.to_s.first(1_000),
         "article_text" => content,
         "search_query" => opportunity.query.to_s.first(300)
       }
@@ -59,19 +61,21 @@ module Aicoo
         evidenceには、提案の根拠となる記事本文の連続した短い原文をそのまま抜き出してください。query_relevanceは検索語と記事全体の主題が一致するならaligned、異なるならdifferent、不明ならuncertainです。
         #{JSON.generate(input)}
       PROMPT
-      result = Timeout.timeout(30) do
-        client.create_json(prompt:, schema_name: "article_ctr_proposal", schema: SCHEMA).fetch(:parsed).to_h.stringify_keys
-      end
+      result = generate_ai_result(prompt)
+      return article_fallback(input, result[:warning]) if result[:warning]
+
+      result = result.fetch(:data)
       title = result["title"].to_s.squish
       description = result["description"].to_s.squish
       evidence = result["evidence"].to_s.squish
       relevance = result["query_relevance"].to_s
       unless title.present? && title.length <= 150 && description.present? && description.length <= 300 &&
              evidence.length >= 5 && content.include?(evidence) && relevance.in?(%w[aligned different uncertain])
-        raise Error, "記事本文に基づく案を確認できませんでした。もう一度お試しください。"
+        Rails.logger.warn("[CtrArticleProposal] ai_result=unsupported_evidence")
+        return article_fallback(input, "AIの案が記事本文の根拠を満たさなかったため、記事から抽出した暫定案を表示しています。")
       end
 
-      { article_title: heading, current_seo_title: input["current_title"], current_meta_description: input["current_description"], title:, description:, evidence:, query_relevance: relevance }
+      { article_title: heading, current_seo_title: input["current_title"], current_meta_description: input["current_description"], title:, description:, evidence:, query_relevance: relevance, draft_source: :ai }
     rescue URI::InvalidURIError
       raise Error, "対象記事のURLを確認できません。"
     rescue Aicoo::PublicHttpFetcher::Error => e
@@ -83,10 +87,6 @@ module Aicoo
         "記事を取得できませんでした。公開状態を確認してください。"
       end
       raise Error, message
-    rescue OpenaiResponsesClient::MissingApiKeyError
-      raise Error, "AI接続が未設定のため、記事に基づく案を作成できません。"
-    rescue OpenaiResponsesClient::Error, Timeout::Error, SocketError, SystemCallError, KeyError, TypeError
-      raise Error, "案を作成できませんでした。時間をおいて再試行してください。"
     end
 
     private
@@ -94,9 +94,70 @@ module Aicoo
     attr_reader :business, :opportunity, :fetcher, :client
 
     def fetch_article(url)
+      started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
       Timeout.timeout(ARTICLE_FETCH_TIMEOUT) { fetcher.get(url, redirects_remaining: 0) }
     rescue Timeout::Error
       raise Error, "公開記事への接続がタイムアウトしました。記事の表示を確認してから再試行してください。"
+    ensure
+      elapsed = ((Process.clock_gettime(Process::CLOCK_MONOTONIC) - started) * 1000).round
+      Rails.logger.info("[CtrArticleProposal] article_fetch_ms=#{elapsed}")
+    end
+
+    def generate_ai_result(prompt)
+      started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+      data = Timeout.timeout(AI_TIMEOUT) do
+        client.create_json(prompt:, schema_name: "article_ctr_proposal", schema: SCHEMA).fetch(:parsed).to_h.stringify_keys
+      end
+      { data: }
+    rescue OpenaiResponsesClient::MissingApiKeyError
+      Rails.logger.warn("[CtrArticleProposal] ai_result=missing_key")
+      { warning: "AI接続が未設定のため、記事から抽出した暫定案を表示しています。" }
+    rescue Timeout::Error
+      Rails.logger.warn("[CtrArticleProposal] ai_result=timeout")
+      { warning: "AI応答が時間内に完了しなかったため、記事から抽出した暫定案を表示しています。" }
+    rescue OpenaiResponsesClient::Error => e
+      status = e.message[/\AOpenAI API error: (\d{3})/, 1]
+      Rails.logger.warn("[CtrArticleProposal] ai_http_status=#{status || 'unknown'}")
+      explanation = case status
+      when "401", "403" then "AI接続の認証または権限を確認してください。"
+      when "429" then "AIの利用制限または利用枠を確認してください。"
+      when /\A5\d\d\z/ then "AIサービスで一時的な障害が発生しました。"
+      else "AIから有効な応答を取得できませんでした。"
+      end
+      { warning: "#{explanation} 記事から抽出した暫定案を表示しています。" }
+    rescue SocketError, SystemCallError
+      Rails.logger.warn("[CtrArticleProposal] ai_result=connection_error")
+      { warning: "AIへの通信に失敗したため、記事から抽出した暫定案を表示しています。" }
+    rescue KeyError, TypeError
+      Rails.logger.warn("[CtrArticleProposal] ai_result=invalid_response")
+      { warning: "AIの応答形式を確認できなかったため、記事から抽出した暫定案を表示しています。" }
+    ensure
+      elapsed = ((Process.clock_gettime(Process::CLOCK_MONOTONIC) - started) * 1000).round
+      Rails.logger.info("[CtrArticleProposal] ai_elapsed_ms=#{elapsed}")
+    end
+
+    def article_fallback(input, warning)
+      title = input["article_title"].length <= 70 ? input["article_title"] : nil
+      description = complete_summary(input["article_summary"])
+      description ||= input["current_description"].presence if input["current_description"].length <= 160
+      {
+        article_title: input["article_title"], current_seo_title: input["current_title"],
+        current_meta_description: input["current_description"], title:, description:,
+        evidence: input["article_text"].first(100), query_relevance: "uncertain", draft_source: :article,
+        warning:, description_unchanged: description.present? && description == input["current_description"]
+      }
+    end
+
+    def complete_summary(text)
+      return if text.blank?
+
+      selected = +""
+      text.scan(/[^。！？]+[。！？]/).each do |sentence|
+        break if selected.length + sentence.length > 160
+
+        selected << sentence
+      end
+      selected.presence
     end
 
     def article_url?(uri)

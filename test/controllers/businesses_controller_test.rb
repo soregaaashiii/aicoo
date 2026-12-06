@@ -726,6 +726,26 @@ class BusinessesControllerTest < ActionDispatch::IntegrationTest
     assert_includes response.body, "対象の検索データを確認できません"
   end
 
+  test "ctr article proposal identifies an article based fallback and unchanged description" do
+    @business.update!(gsc_site_url: "sc-domain:suelog.jp")
+    source = @business.data_sources.create!(source_type: "gsc", name: "GSC")
+    source.data_imports.create!(filename: "gsc.csv", imported_at: Time.current, processed_text: <<~CSV)
+      date,query,page,clicks,impressions,position
+      2026-12-01,梅田 カフェ,https://suelog.jp/articles/example,0,1,8
+    CSV
+    fake = Struct.new(:call).new({ article_title: "実際の記事名", current_seo_title: "現在のSEO", current_meta_description: "現在の説明", title: "実際の記事名", description: "現在の説明", evidence: "記事の本文", query_relevance: "uncertain", draft_source: :article, description_unchanged: true, warning: "AI応答が時間内に完了しなかったため、記事から抽出した暫定案を表示しています。" })
+    original_new = Aicoo::CtrArticleProposal.method(:new)
+    Aicoo::CtrArticleProposal.define_singleton_method(:new) { |**| fake }
+    post ctr_article_proposal_business_url(@business), params: { target_url: "https://suelog.jp/articles/example", search_query: "梅田 カフェ" }
+
+    assert_response :success
+    assert_select "#business-action-candidates td", text: /AI応答が時間内に完了しなかった/
+    assert_select "#business-action-candidates td", text: /現在値のまま・改善案は未生成/
+    assert_select "#business-action-candidates td", text: /暫定案は記事の見出しと概要から抽出/
+  ensure
+    Aicoo::CtrArticleProposal.define_singleton_method(:new, original_new) if original_new
+  end
+
   test "show keeps the overall action candidate ranking as the default" do
     candidate = ActionCandidate.create!(
       business: @business,
