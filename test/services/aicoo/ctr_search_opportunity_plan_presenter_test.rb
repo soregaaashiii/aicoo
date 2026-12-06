@@ -32,10 +32,22 @@ module Aicoo
       plan = CtrSearchOpportunityPlanPresenter.new(opportunity(kind: :page, url: "https://example.com/article", query: "梅田 カフェ"), business: business)
 
       assert_equal "https://example.com/article", plan.target_label
-      assert_equal "対象ページの検索結果を見直す", plan.title
+      assert_equal "検索語「梅田 カフェ」で表示されたページ（/article）のCTRを見直す", plan.title
       assert_includes plan.steps.join, "検索語は記事名ではありません"
       assert_not_includes plan.steps.join, "ページの内容を表す言葉"
       assert_includes plan.current_state_label, "確認できません"
+    end
+
+    test "same query for different pages remains distinguishable without treating it as an article name" do
+      business = businesses(:cards)
+      first = CtrSearchOpportunityPlanPresenter.new(opportunity(kind: :page, url: "https://suelog.jp/articles/first", query: "aqua"), business: business)
+      second = CtrSearchOpportunityPlanPresenter.new(opportunity(kind: :page, url: "https://suelog.jp/articles/second", query: "aqua"), business: business)
+
+      assert_includes first.title, "検索語「aqua」"
+      assert_includes first.title, "/articles/first"
+      assert_includes second.title, "/articles/second"
+      assert_not_equal first.title, second.title
+      assert_not_includes first.title, "記事「aqua」"
     end
   end
 end

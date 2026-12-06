@@ -684,6 +684,7 @@ class BusinessesControllerTest < ActionDispatch::IntegrationTest
       assert_select "td", text: "参考・未登録"
       assert_select "td", text: /検索結果の実際のタイトル・説明文はGSCデータからは確認できません/
       assert_select "td", text: /検索語（記事名ではありません）: 難波 居酒屋/
+      assert_select "strong", text: "検索語「難波 居酒屋」で表示されたページ（/areas/namba）のCTRを見直す"
       assert_select "td", text: /検索語は記事名ではありません/
       assert_select "td", text: /梅田 カフェ/
       assert_select "td", text: /表示回数が少なく/
@@ -709,6 +710,7 @@ class BusinessesControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_select "#business-action-candidates" do
       assert_select "td", text: /検索語（記事名ではありません）: aqua/
+      assert_select "strong", text: "検索語「aqua シーシャバー 大阪梅田店」で表示されたページ（/articles/umeda-shisha-bar-matome）のCTRを見直す"
       assert_select "td", text: /実際の記事名: 梅田のシーシャバーまとめ.*タイトル案: 梅田のシーシャバーまとめ｜選び方.*説明文案: 梅田のお店を紹介/m
       assert_select "td", text: /検索語は記事全体の主題とは異なります/
       assert_select "td", text: /参考・未登録/

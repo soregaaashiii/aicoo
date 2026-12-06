@@ -8,7 +8,14 @@ module Aicoo
     end
 
     def title
-      shop_template? ? "店舗詳細の検索結果を共通で見直す" : "対象ページの検索結果を見直す"
+      return "店舗詳細の検索結果を共通で見直す" if shop_template?
+
+      uri = URI.parse(opportunity.url.to_s)
+      path = uri.path.presence || "/"
+      path = "#{path}?#{uri.query}" if uri.query.present?
+      "検索語「#{opportunity.query}」で表示されたページ（#{path}）のCTRを見直す"
+    rescue URI::InvalidURIError
+      "検索語「#{opportunity.query}」で表示されたページのCTRを見直す"
     end
 
     def target_label
